@@ -1,3 +1,4 @@
+
 "use strict";
 /* ============ Data: archetypes, variants, demo prompts ============ */
 var ARCHETYPES = {
@@ -7081,7 +7082,14 @@ document.addEventListener("keydown", function(e){
   function enterApp(){
     try {
       if (leaving) return;
-      if (entered && !document.body.classList.contains("intro-open")) return;
+      if (entered && !document.body.classList.contains("intro-open")){
+        /* Already in the app — unless the intro is visibly covering it
+           anyway (flags disagreeing with what's on screen). A Start
+           button the user can see must always work. */
+        var covering = intro && !intro.classList.contains("leaving") &&
+          introIsVisible();
+        if (!covering) return;
+      }
       /* An explicit Start activation ALWAYS enters, even mid-animation.
          Only background clicks/keys merely skip the animation. */
       leaving = true;
@@ -7151,6 +7159,17 @@ document.addEventListener("keydown", function(e){
       entered = true;
       ready = true;
       setAppInert(false);
+      /* Returning user / fallback already opened the app: make sure the
+         intro is actually gone, not just flagged gone — a visible intro
+         over an entered app is the dead-Start-button state. The logo
+         still brings it back via backToIntro. */
+      if (intro){
+        intro.classList.remove("leaving");
+        setCritical(intro, "display", "none");
+        setCritical(intro, "visibility", "hidden");
+        setCritical(intro, "pointer-events", "none");
+        intro.setAttribute("aria-hidden", "true");
+      }
       ensureBriefUsable(false);
       if (startBtn) startBtn.addEventListener("click", enterApp);
       wireLogo();

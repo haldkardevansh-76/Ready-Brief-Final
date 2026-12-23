@@ -1,3 +1,4 @@
+
 :root{
   --ink:#2a241c; --surface:#fffdf7; --muted:#57493a; --line:#e7dcc8;
   --bg:#faf6ef; --bg-subtle:#f2ead9; --accent:#4a12ff; --positive:#007a38;
@@ -2311,3 +2312,5 @@ button:disabled{opacity:.55}
    identical design the moment they appear. */
 body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:none}
 @media print{body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:block}}
+
+.intro{display:none!important}body.intro-open{overflow:auto}
