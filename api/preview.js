@@ -1,3 +1,5 @@
+
+function isGibberish(t){const w=String(t||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(x=>x.length>1);if(w.length<3)return true;const vowels=w.filter(x=>/[aeiou]/.test(x)).length;const known=new Set("the a an and or for with need want website site page home about contact menu price prices shop store cafe gym school clinic salon hotel restaurant booking order delivery online logo colour color design modern bold dark light red blue green yellow black white pink purple orange please make create build i we my our your this that from jaldi chahiye hai aur ke ka ki me mein bhi sir mam".split(" "));const hits=w.filter(x=>known.has(x)).length;return vowels/w.length<0.35||hits===0;}
 // BriefReady — AI-generated preview endpoint.
 // The model designs a fresh preview page every run from the debriefed brief.
 // Returns standalone HTML (no scripts); the frontend opens it in a new
@@ -267,6 +269,7 @@ export default async function handler(req, res) {
   if (!key) return res.status(503).json({ ok: false, keyConfigured: false, error: "ADAPTION_API_KEY not set on server" });
 
   const brief = req.body?.brief || {};
+  const _bt=String(brief.originalText||brief.text||brief.prompt||""); if(_bt && isGibberish(_bt)) return res.status(400).json({error:"Please use a proper prompt / client message",code:"gibberish"});
   const runSeed = String(req.body?.runSeed || Math.random()).slice(0, 64);
   // ALL attachments, together, labelled by role (logo|product|reference):
   // up to 3 logo/product + 4 reference screenshots. The labelled array

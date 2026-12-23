@@ -8,6 +8,8 @@ export const config = { maxDuration: 60 };
 const ENDPOINT = "https://api.prod.adaptionlabs.ai/api/v1/responses";
 const MODEL = process.env.ADAPTION_MODEL || "glm-5.3-flash";
 const MAX_CHARS = 12000;
+function isGibberish(t){const w=String(t||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(x=>x.length>1);if(w.length<3)return true;const vowels=w.filter(x=>/[aeiou]/.test(x)).length;const known=new Set("the a an and or for with need want website site page home about contact menu price prices shop store cafe gym school clinic salon hotel restaurant booking order delivery online logo colour color design modern bold dark light red blue green yellow black white pink purple orange please make create build i we my our your this that from jaldi chahiye hai aur ke ka ki me mein bhi sir mam".split(" "));const hits=w.filter(x=>known.has(x)).length;return vowels/w.length<0.35||hits===0;}
+
 // Multi-attach caps, mirrored in the frontend: 3 logo/product images
 // combined, 4 reference screenshots, total data-URL payload capped.
 const MAX_LOGO_PRODUCT = 3;
@@ -222,6 +224,7 @@ export default async function handler(req, res) {
   const images = parsedImages.images;
   const countRole = (role) => images.filter((i) => i.role === role).length;
   if (text.length < 10) return res.status(400).json({ error: "Brief too short" });
+  if (isGibberish(text)) return res.status(400).json({ error: "Please use a proper prompt / client message", code: "gibberish" });
   const briefText = text.length>MAX_CHARS ? text.slice(0,7000)+"\n[...middle trimmed for length...]\n"+text.slice(-4500) : text;
 
   const started = Date.now();

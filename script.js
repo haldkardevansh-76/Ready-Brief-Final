@@ -76,30 +76,108 @@ Object.keys(ARCHETYPES).forEach(function(a){ARCHETYPES[a].keys.forEach(function(
 VARIANTS.forEach(function(v){DICT.add(v.toLowerCase());});
 var SUFFIX = /(ing|ed|ly|tion|sion|ness|ment|able|ible|ful|less|ers|est|ies)$/;
 
-function tokenize(text){ return (text.toLowerCase().match(/[a-z][a-z'-]*/g) || []); }
-function isRecognized(word, raw){
-  if (DICT.has(word) || STOP.has(word)) return true;
-  if (word.length >= 5 && SUFFIX.test(word)) return true;          /* morphological heuristic */
-  if (/^[A-Z][a-z]+$/.test(raw)) return true;                      /* proper noun heuristic */
-  if (word.length <= 2) return true;                               /* abbreviations: ui, cv, ai */
+function tokenize(text){ return (String(text || "").toLowerCase().match(/[a-z][a-z'-]*/g) || []); }
+
+/* ============ Gibberish gate (v61) ============
+   Keyboard mash used to pass this check ("sdfdsgvcz… ygds… g gt gf g"
+   scored Meaning 13, Recognised 52%, Ready) because every token of
+   ≤2 letters counted as recognised and every ≥3-letter token counted
+   as meaningful, vowels or not. Now a word only counts when it is a
+   known word (dictionary / stop / Hinglish / short tech terms) or a
+   plausible real word: it has vowels in a sane ratio, no long
+   consonant runs, no keyboard-row walks (asdf, qwerty…), no tripled
+   letters and no two-letter repetition loops (gdgdgd). Meaning counts
+   UNIQUE plausible words, so "blah blah blah…" fails too. Gibberish
+   is rejected here, before any API call — no credits spent, no
+   preview — with the proper-prompt message. The backend should mirror
+   this check in /api/analyze and /api/preview (400 + same message)
+   so a direct API call gets the same answer; the UI already surfaces
+   that error verbatim (see backendAnalysisError). */
+var PROPER_PROMPT_MSG = "Please use a proper prompt / client message — " +
+  "paste what the client actually wants built (business, purpose, pages, " +
+  "colours, budget…), not random letters. Nothing was sent to the AI.";
+var EXTRA_WORDS = new Set(("hai hain ho hu hun tha thi the ka ki ke ko mein me par pe aur ya nahi nahin mat bhi toh ye yeh wo woh kya kuch sab ek do teen chaar paanch chhe saat aath nau dus mera meri mere hamara hamari aapka aapki tumhara tumhari uska uski iska iski chahiye chaiye chahta chahti chahte karna karo kar karke banwana banana banani banao bana lagana lagao laga dena dedo de dikhana dikhao dikhe rakho rakhna batao batana batata samjho accha acha achha bahut bohot thoda zyada kam jaldi abhi kal aaj baad pehle phir saath sirf bas bilkul jaise waisa aisa kaun kahan kab kyun kitna kitne kitni rupees rupay rupaye hazaar hazar lakh crore dukaan bhaiya didi madam ji wala wali wale liye bina andar bahar upar neeche samne peeche look looks strength strengths rhythm rhythms hymn myth myths sync ui ux cv ai ok js ts db os pc tv qr id ad ads seo cta faq otp emi gst pan kyc api url www app web vlog reel reels youtube paytm phonepe gpay neft imps cod mrp gstin").split(" "));
+var LOREM_WORDS = new Set(("lorem ipsum dolor amet consectetur adipiscing elit eiusmod tempor incididunt labore dolore magna aliqua enim minim veniam quis nostrud ullamco laboris aliquip commodo consequat duis aute irure reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint occaecat cupidatat proident culpa officia deserunt mollit anim laborum").split(" "));
+var KEYBOARD_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm",
+                     "poiuytrewq", "lkjhgfdsa", "mnbvcxz"];
+function isKnownWord(word){
+  return DICT.has(word) || STOP.has(word) || EXTRA_WORDS.has(word);
+}
+function hasKeyboardWalk(letters){
+  if (letters.length < 4) return false;
+  for (var i = 0; i + 4 <= letters.length; i++){
+    var gram = letters.slice(i, i + 4);
+    for (var r = 0; r < KEYBOARD_ROWS.length; r++)
+      if (KEYBOARD_ROWS[r].indexOf(gram) !== -1) return true;
+  }
   return false;
 }
+function plausibleWord(word){
+  if (LOREM_WORDS.has(word)) return false;      /* placeholder filler */
+  if (isKnownWord(word)) return true;
+  var letters = word.replace(/['-]/g, "");
+  if (letters.length < 3) return false;         /* unknown short token: no evidence */
+  if (/(.)\1\1/.test(letters)) return false;    /* aaa, ggg */
+  if (hasKeyboardWalk(letters)) return false;   /* asdf, qwerty, zxcv… */
+  var vowels = (letters.match(/[aeiou]/g) || []).length;
+  if (!vowels){
+    /* gym / myth / try: y is the vowel — short word, y not first, no
+       long consonant tail. "ygds" and "ygtgy" stay gibberish. */
+    return letters.length <= 5 && /^[^aeiouy]+y[^aeiouy]{0,2}$/.test(letters);
+  }
+  var vowelRatio = vowels / letters.length;
+  if (vowelRatio < 0.2 || vowelRatio > 0.8) return false;
+  var maxRun = 0;
+  letters.split(/[aeiou]+/).forEach(function(run){
+    if (run.length > maxRun) maxRun = run.length;
+  });
+  if (maxRun >= 5 || (maxRun === 4 && letters.length < 7)) return false;
+  if (letters.length >= 6){
+    var loop = true;
+    for (var i = 2; i < letters.length; i++)
+      if (letters[i] !== letters[i % 2]){ loop = false; break; }
+    if (loop) return false;                     /* gdgdgd, hahaha, ababab */
+  }
+  return true;
+}
+function isRecognized(word){ return plausibleWord(word); }
 function isUsableRequest(text){
-  var trimmed = text.trim();
-  var rawWords = trimmed ? trimmed.split(/\s+/) : [];
+  var trimmed = String(text || "").trim();
   var words = tokenize(trimmed);
-  var meaningful = words.filter(function(w){ return w.length >= 3 && !STOP.has(w); });
-  var recognized = 0;
-  words.forEach(function(w,i){ if (isRecognized(w, rawWords[i] || "")) recognized++; });
+  var meaningfulSet = {}, meaningfulRaw = 0, recognized = 0;
+  words.forEach(function(w){
+    var ok = plausibleWord(w);
+    if (ok) recognized++;
+    if (w.length >= 3 && !STOP.has(w)){
+      meaningfulRaw++;
+      if (ok) meaningfulSet[w] = true;
+    }
+  });
+  var meaningful = Object.keys(meaningfulSet).length;
   var ratio = words.length ? recognized / words.length : 0;
+  /* A real message in Devanagari / another Indic script is not
+     gibberish — it just cannot pass the Latin-word meters yet. */
+  var nonLatin = (trimmed.match(/[\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0B80-\u0BFF\u0C00-\u0C7F\u0D00-\u0D7F]/g) || []).length;
+  var gibberish = false;
+  if (trimmed && nonLatin < 10){
+    if (words.length >= 3 && ratio < 0.5) gibberish = true;
+    else if (meaningfulRaw >= 4 && meaningful < 4) gibberish = true;
+    else if (trimmed.length >= 10 && words.length < 3) gibberish = true;
+    else if (meaningfulRaw >= 8 && meaningful / meaningfulRaw < 0.34)
+      gibberish = true;                          /* same few words on loop */
+  }
   var gates = [
     {id:"length",    label:"Length ≥ 10 characters",        value:trimmed.length, target:10,  display:trimmed.length + " / 10", pass:trimmed.length >= 10},
     {id:"words",     label:"Words ≥ 3",                     value:words.length,   target:3,   display:words.length + " / 3",   pass:words.length >= 3},
-    {id:"meaningful",label:"Meaningful words ≥ 4",          value:meaningful.length, target:4, display:meaningful.length + " / 4", pass:meaningful.length >= 4},
+    {id:"meaningful",label:"Meaningful words ≥ 4",          value:meaningful,     target:4,   display:meaningful + " / 4",     pass:meaningful >= 4},
     {id:"recognized",label:"Recognised words ≥ 50%",        value:Math.round(ratio*100), target:50, display:Math.round(ratio*100) + "% / 50%", pass:ratio >= 0.5}
   ];
-  return {usable: gates.every(function(g){return g.pass;}), gates:gates,
-          stats:{words:words.length, meaningful:meaningful.length, recognized:recognized, ratio:ratio}};
+  return {usable: !gibberish && gates.every(function(g){return g.pass;}),
+          gibberish: gibberish,
+          message: gibberish ? PROPER_PROMPT_MSG : "",
+          gates: gates,
+          stats:{words:words.length, meaningful:meaningful,
+                 meaningfulRaw:meaningfulRaw, recognized:recognized, ratio:ratio}};
 }
 
 /* ============ State ============ */
@@ -494,6 +572,10 @@ function renderGate(){
   }).join("");
   var msg = $("gateMsg");
   if (!text.trim()){ msg.textContent = "Waiting for a message."; msg.className = ""; }
+  else if (res.gibberish){
+    msg.textContent = "Not a real message — please use a proper prompt.";
+    msg.className = "bad";
+  }
   else if (res.usable){ msg.textContent = "Ready \u2713"; msg.className = "ok"; }
   else {
     var failing = res.gates.filter(function(g){return !g.pass;}).map(function(g){return g.label.toLowerCase();});
@@ -513,12 +595,14 @@ function renderGate(){
           MAX_BRIEF_CHARS.toLocaleString() + " characters); the debrief may take a little longer. Ctrl+Enter to debrief."
       : res.usable ? "Ready. Ctrl+Enter to debrief."
       : !text.trim() ? "Paste a message to enable Debrief."
+      : res.gibberish ? PROPER_PROMPT_MSG
       : "Add more detail — see Signal check.";
   }
   $("analyzeBtn").title = overCap
     ? "Trim the brief to " + MAX_BRIEF_CHARS.toLocaleString() + " characters first"
     : res.usable && !inFlight ? ""
     : inFlight ? "A debrief is already running"
+    : res.gibberish ? "Please use a proper prompt / client message first"
     : "Add more detail first — see Signal check";
   if (typeof syncRescanBtn === "function") syncRescanBtn();
   return res;
@@ -1571,6 +1655,9 @@ function previewLabel(){
       " — fresh every debrief" + (cost ? " · preview cost " + cost : "") +
       (p.meta && p.meta.model ? " · " + p.meta.model : "");
   }
+  if (p.status === "error" && p.blocked)
+    return "Preview not generated — no confirmed facts to design from · run #" +
+      p.runNo + " — no preview call was made";
   if (p.status === "error")
     return "AI preview didn’t come back · run #" + p.runNo +
       " — no saved template was substituted";
@@ -1611,6 +1698,7 @@ function renderPreviewPopup(){
   }
   var cost = previewCostText();
   var sig = previewPopupKey() + "|" + (p.attempt || 1) + "|" +
+    (p.blocked ? "blocked" : "") + "|" +
     (p.retrying ? "retry" : "") + "|" + (state.previewStale ? "stale" : "") +
     "|" + (p.error || "") + "|" + cost + "|" + (p.savedToBriefs ? "saved" : "") +
     "|" + (p.meta && p.meta.logoEmbedded ? "logo" : "") +
@@ -1631,6 +1719,7 @@ function renderPreviewPopup(){
     $("previewPopupTitle").innerHTML =
       p.status === "loading" ? "Preview is being <em>generated</em>…"
       : p.status === "ready" ? "Preview is <em>ready</em>."
+      : p.blocked ? "Preview <em>not generated</em>."
       : "Preview <em>didn’t come back</em>.";
     $("previewPopupSub").textContent =
       p.status === "loading"
@@ -1652,12 +1741,14 @@ function renderPreviewPopup(){
                     ? p.meta.referencesUsed + " reference sites’ section blocks recreated as inspiration."
                     : "Reference section blocks recreated with blank image boxes.") : "") +
               (p.savedToBriefs ? " Saved with this brief in Saved briefs below, on this device only." : ""))
-        : ((p.error || "The preview request failed.") +
-           " Your debrief is unaffected and no saved template was substituted — press Retry preview and AI designs it fresh.");
-    $("previewPopupActions").hidden = p.status === "loading";
+        : p.blocked
+          ? (p.error || PROPER_PROMPT_MSG)
+          : ((p.error || "The preview request failed.") +
+             " Your debrief is unaffected and no saved template was substituted — press Retry preview and AI designs it fresh.");
+    $("previewPopupActions").hidden = p.status === "loading" || !!p.blocked;
     $("seePreviewBtn").hidden = p.status !== "ready";
     $("previewPopupRedesign").hidden = p.status !== "ready";
-    $("previewPopupRetry").hidden = p.status !== "error";
+    $("previewPopupRetry").hidden = p.status !== "error" || !!p.blocked;
   }
   /* Meta refreshes every timer tick while generating (elapsed), and
      shows cost/model once ready. */
@@ -1669,7 +1760,9 @@ function renderPreviewPopup(){
            (p.meta && p.meta.architecture ? " · " + p.meta.architecture : "") +
            (cost ? " · preview cost " + cost : "") +
            (p.meta && p.meta.model ? " · " + p.meta.model : ""))
-        : "No saved template was substituted";
+        : p.blocked
+          ? "No preview call was made — no credits used"
+          : "No saved template was substituted";
   if (typeof syncHandoffBtn === "function") syncHandoffBtn();
 }
 function syncPreviewToolbar(){ renderPreviewPopup(); }
@@ -2238,10 +2331,60 @@ function previewBriefPayload(prepared){
       "unless the brief says so — use dashed placeholders instead."
   };
 }
+/* Preview gate (v61): a preview is designed ONLY from the brief text
+   in the box (+ its confirmed facts, client answers and references).
+   Empty/gibberish text, or a debrief with no confirmed content, gets
+   NO /api/preview call — references/attachments alone never trigger
+   one and their style is never applied without a real brief. The
+   popup shows the proper-message error instead. A vague-but-real
+   brief (some confirmed facts, clarity below the 70 build gate)
+   still previews, dashed placeholders and all — that is the point. */
+function previewBlockReason(){
+  var text = (state.briefText || "").trim();
+  if (!state.analyzed || !text)
+    return "No preview yet — " + PROPER_PROMPT_MSG;
+  if (isUsableRequest(text).gibberish)
+    return "No preview for gibberish — " + PROPER_PROMPT_MSG;
+  var confirmed = (state.items.confirmed || []).filter(function(i){
+    return i && !i.rejected && String(i.text || "").trim();
+  }).length;
+  var knownFacts = Object.keys(state.known || {}).filter(function(k){
+    return String(state.known[k] || "").trim();
+  }).length;
+  var answers = (state.answerRecords || []).filter(function(r){
+    return r && String(r.answer || "").trim();
+  }).length;
+  if (!confirmed && !knownFacts && !answers)
+    return "No preview yet — this brief has no confirmed facts to design " +
+      "from. Please use a proper prompt / client message with real details " +
+      "(business, purpose, pages, colours), or answer the questions first. " +
+      "No preview call was made.";
+  if (state.clarity != null && state.clarity < 20 && confirmed < 2 && !answers)
+    return "No preview yet — clarity is " + state.clarity + "/100 with " +
+      "almost nothing confirmed, so there is nothing real to design from. " +
+      "Please use a proper prompt / client message with real details, or " +
+      "answer the questions first. No preview call was made.";
+  return "";
+}
 function requestAiPreview(opts){
   opts = opts || {};
   if (!state.analyzed || !state.briefText){
     toast("Debrief a brief first — AI designs the preview from it.");
+    return;
+  }
+  var blockReason = previewBlockReason();
+  if (blockReason){
+    var bp = previewState();
+    if (previewAbort){ try{ previewAbort.abort(); }catch(e){} previewAbort = null; }
+    previewRunId++; /* any in-flight preview result is now stale */
+    stopPreviewTimer();
+    bp.status = "error"; bp.blocked = true; bp.retrying = false;
+    bp.html = ""; bp.meta = null; bp.error = blockReason;
+    if (opts.runNo) bp.runNo = opts.runNo;
+    else if (!bp.runNo) bp.runNo = state.layoutRun || state.runCount || 1;
+    previewPopupDismissedKey = ""; /* the error popup must show */
+    renderGhost();
+    toast("Preview not generated — please use a proper prompt / client message with confirmed details first.");
     return;
   }
   var p = previewState();
@@ -2250,6 +2393,7 @@ function requestAiPreview(opts){
   if (previewAbort){ try{ previewAbort.abort(); }catch(e){} previewAbort = null; }
   var seed = opts.seed || makeRunSeed();
   p.status = "loading"; p.error = ""; p.seed = seed; p.retrying = false;
+  p.blocked = false;
   p.attempt = 1;
   p.startedAt = Date.now();
   p.html = ""; p.meta = null; p.savedToBriefs = false;
@@ -2280,14 +2424,13 @@ function requestAiPreview(opts){
     return prepared;
   });
 
-  /* Up to 3 attempts total on ANY preview failure — network drop
-     ("Failed to fetch"), 502/504, slow-model abort, timeout: same
-     brief, same image, short backoff (1.5s, then 3s). Credits are not
-     the constraint; showing a preview every time is. The debrief above
-     is never touched. Only a local image-prep failure is not retried —
-     the same rejected encode would fail identically; it surfaces the
-     error and the Retry preview button instead. The status line shows
-     the current attempt (1–3 of 3) throughout. */
+  /* Up to 3 attempts total on a transient preview failure — network
+     drop ("Failed to fetch"), 502/504, slow-model abort, timeout: same
+     brief, same image, short backoff (1.5s, then 3s). The debrief
+     above is never touched. A 4xx (gibberish/proper-prompt rejection,
+     missing key) and a local image-prep failure are not retried — the
+     same request would fail identically. The status line shows the
+     current attempt (1–3 of 3) throughout. */
   function attemptPreview(n){
     if (runId !== previewRunId) return Promise.resolve(null);
     p.attempt = n;
@@ -2325,12 +2468,21 @@ function requestAiPreview(opts){
         if (!r.ok || !data || typeof data !== "object" || data.error || !data.html){
           var detail = data && (data.detail || data.error)
             ? cleanBackendText(data.detail || data.error) : "";
-          var msg = (data && data.keyConfigured === false)
+          /* Backend gibberish / no-confirmed-facts rejection: show the
+             proper-prompt message in the popup, never retry it. */
+          var blocked = !!(data && (data.gibberish === true ||
+              data.code === "gibberish" || data.code === "proper_prompt" ||
+              data.code === "no_confirmed_facts")) ||
+            /proper prompt|proper client message|no confirmed facts/i.test(detail);
+          var msg = blocked
+            ? (detail || PROPER_PROMPT_MSG)
+            : (data && data.keyConfigured === false)
             ? "AI isn’t switched on yet (" + r.status + ") — the preview " +
               "can’t be designed until it is."
             : "AI preview failed (" + r.status + ")" + (detail ? ": " + detail : "") + ".";
           var err = new Error(msg);
           err.status = r.status;
+          err.blocked = blocked;
           err.keyMissing = !!(data && data.keyConfigured === false);
           throw err;
         }
@@ -2354,7 +2506,11 @@ function requestAiPreview(opts){
     }, function(err){
       done();
       if (runId !== previewRunId) return null; /* cancelled/superseded */
-      var retryable = !/could not be prepared/.test((err && err.message) || "");
+      /* 4xx (gibberish/proper-prompt, missing key, bad request) will
+         fail identically on retry — only network/5xx/timeout retry. */
+      var retryable = !/could not be prepared/.test((err && err.message) || "") &&
+        !(err && err.blocked) && !(err && err.keyMissing) &&
+        !(err && err.status >= 400 && err.status < 500 && err.status !== 429);
       if (retryable && n < 3){
         p.retrying = true;
         p.attempt = n + 1; /* status shows the upcoming attempt during backoff */
@@ -2396,12 +2552,15 @@ function requestAiPreview(opts){
     stopPreviewTimer();
     p.retrying = false;
     p.status = "error"; p.html = ""; p.meta = null;
+    p.blocked = !!(err && err.blocked);
     p.error = (err && err.name === "AbortError"
       ? "AI preview timed out — the design took too long to come back."
       : (err && err.message) || "The preview request failed.") +
-      (p.attempt >= 3 ? " Tried 3 attempts." : "");
+      (!p.blocked && p.attempt >= 3 ? " Tried 3 attempts." : "");
     renderGhost();
-    toast("AI preview didn’t come back — press Retry preview in the popup (bottom right).");
+    toast(p.blocked
+      ? "Preview not generated — please use a proper prompt / client message with confirmed details first."
+      : "AI preview didn’t come back — press Retry preview in the popup (bottom right).");
   });
 
 }
@@ -6428,6 +6587,17 @@ function backendAnalysisError(r, data, body){
     ? data.status : null;
   var keyMissing = !!(data && data.keyConfigured === false) ||
     /ADAPTION_API_KEY not set|not configured/i.test(errText + " " + detail);
+  /* Backend gibberish rejection (400): surface its proper-prompt
+     message as-is, never as a generic failure, and never retry it. */
+  var gibberish = !!(data && (data.gibberish === true ||
+    data.code === "gibberish" || data.code === "proper_prompt")) ||
+    /proper prompt|proper client message|not a real (client )?message/i
+      .test(errText + " " + detail);
+  if (gibberish && !keyMissing)
+    return analysisError("gibberish",
+      detail || errText || PROPER_PROMPT_MSG,
+      {status:r.status, detail:detail || errText || PROPER_PROMPT_MSG,
+       hint:hint});
   if (!detail && errText && !keyMissing) detail = errText;
   else if (detail && errText && detail !== errText && !keyMissing &&
            !/^(adaption request failed|analysis failed|analysis timed out)$/i.test(errText))
@@ -6504,7 +6674,13 @@ function showAnalysisError(err, text, opts){
   var detail = (!said && err && err.message)
     ? " (" + cleanBackendText(err.message) + ")" : "";
   var short, html, toastMsg;
-  if (kind === "key"){
+  if (kind === "gibberish"){
+    var properMsg = saidDetail || PROPER_PROMPT_MSG;
+    short = properMsg + " Nothing was guessed and no preview was generated.";
+    html = "<b>" + esc(properMsg) + "</b> Nothing was guessed and no " +
+      "preview was generated — fix the message above, then press Debrief.";
+    toastMsg = "Please use a proper prompt / client message — nothing was sent for a preview.";
+  } else if (kind === "key"){
     short = "AI isn’t switched on yet — analysis stopped." + said;
     html = "<b>AI isn’t switched on yet — analysis stopped.</b> " +
       "Once it’s switched on, press Debrief again" + esc(detail) + esc(said) +
@@ -6566,7 +6742,13 @@ function analyzeWithLoading(opts){
   if (!opts.isRescan && text.length > MAX_BRIEF_CHARS){
     toast("Brief is over " + MAX_BRIEF_CHARS.toLocaleString() +
       " characters — trim it first; nothing is cut silently."); return; }
-  if (!opts.isRescan && !isUsableRequest(text).usable){ toast("The gate has not passed yet — add more detail first."); return; }
+  if (!opts.isRescan && !isUsableRequest(text).usable){
+    /* Gibberish never reaches the API (no credits, no preview, and
+       reference styles are not fetched/applied for it either). */
+    toast(isUsableRequest(text).gibberish ? PROPER_PROMPT_MSG
+      : "The gate has not passed yet — add more detail first.");
+    return;
+  }
   analyseInFlight = true;
   $("analyzeBtn").disabled = true;
   var runId = ++analyseRunId;
@@ -6791,6 +6973,9 @@ function startAiDebrief(text, runId, opts){
     if (outcome.data){
       $("analyzeBtn").textContent = "Debrief again with AI →";
       applyAiBrief(outcome.data, text, runSeed, runNo, imageChoice, opts);
+      /* Preview gate: gibberish / no confirmed facts => no preview
+         call at all; the popup (requestAiPreview) shows why. */
+      var previewBlocked = previewBlockReason();
       status.className = "";
       status.innerHTML = (opts.isRescan
         ? "<b>AI rescan done \u2713 run #" + runNo + "</b>" +
@@ -6803,10 +6988,14 @@ function startAiDebrief(text, runId, opts){
         (attachmentNames
           ? " — attached " + esc(attachmentNames) + " shown to the AI"
           : "") +
-        ". <b>AI is designing your preview…</b> — watch the popup at the " +
-        "bottom right; See preview opens the design in a new tab. " +
-        "Facts and colours stay true to the prompt.";
-      toast(opts.isRescan && state.lastRescan
+        (previewBlocked
+          ? ". <b>Preview not generated</b> — " + esc(previewBlocked)
+          : ". <b>AI is designing your preview…</b> — watch the popup at the " +
+            "bottom right; See preview opens the design in a new tab. " +
+            "Facts and colours stay true to the prompt.");
+      toast(previewBlocked
+        ? "Debrief done — preview not generated: no confirmed facts to design from. Please use a proper prompt / client message."
+        : opts.isRescan && state.lastRescan
         ? "Rescan done — clarity " + state.lastRescan.from + " \u2192 " +
           state.lastRescan.to + " (" + clarityDeltaText(state.lastRescan.delta) +
           "). AI is designing a fresh preview…"
