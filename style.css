@@ -1,4 +1,3 @@
-
 :root{
   --ink:#2a241c; --surface:#fffdf7; --muted:#57493a; --line:#e7dcc8;
   --bg:#faf6ef; --bg-subtle:#f2ead9; --accent:#4a12ff; --positive:#007a38;
@@ -2287,4 +2286,28 @@ ul.items li.empty{padding:12px 2px}
 }
 
 
-.intro{display:none!important}body.intro-open{overflow:auto}
+/* ===== v57 critic fixes: contrast, collapsed empty sections, saved tools.
+   Same design system — only legibility + empty-state behaviour change. */
+:root{--muted:#453827}
+:root[data-theme="light"]{--muted:#453827}
+:root[data-theme="dark"]{--muted:#ddd6ff}
+@media (prefers-color-scheme:dark){:root[data-theme="system"]{--muted:#ddd6ff}}
+.sub,.hint-line,.drag-tip,.score-formula,#charCount,#debriefHint,#aiStatus,
+.saved-note,.saved-meta,.ref-count,.tool-label,.gate-row .glabel,.quote,
+#themePrefNote,.attach-count{font-weight:500}
+ul.items li.done{opacity:.8}
+button:disabled{opacity:.55}
+.handle{opacity:.65}
+.client-name-row{margin:0 0 12px}
+.client-name-row input{width:100%;background:var(--bg);border:1px solid var(--line);
+  border-radius:8px;padding:.55rem .95rem;min-height:44px;font-weight:550}
+.saved-tools{flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.saved-tools input[type="search"]{flex:1 1 240px;min-width:0}
+#savedToolsNote{color:var(--muted);font-weight:550;font-size:.92rem}
+.saved-client{font-weight:700}
+.saved-history{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.saved-history span{color:var(--muted);font-weight:600;font-size:.88rem}
+/* Empty verdict/prompt sections collapse until the first debrief lands;
+   identical design the moment they appear. */
+body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:none}
+@media print{body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:block}}

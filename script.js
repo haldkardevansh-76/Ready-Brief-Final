@@ -113,12 +113,13 @@ var state = {
   lastLayoutComp:null, layoutRun:0,
   aiFlags:null, analysisError:"", lastImageSent:null,
   aiBrief:null, lastRunSeed:"", previewStale:false,
-  suggestions:[], addedSuggestions:[],
+  suggestions:[], addedSuggestions:[], clientName:"",
   preview:{status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:""}
 };
 var BUILD_GATE = 70;
 /* Multi-attach caps: 3 logo/product images, 4 reference screenshots,
    4 reference site links. Everything attached is sent, labelled. */
+var MAX_BRIEF_CHARS = 12000; /* matches the backend cap (v57) */
 var MAX_LOGO_PRODUCT_IMAGES = 3;
 var MAX_REFERENCE_IMAGES = 4;
 var MAX_REFERENCE_LINKS = 4;
@@ -255,8 +256,8 @@ function syncTickAll(){
   note.textContent = !items.length
     ? "Debrief a brief — then tick every verdict point at once."
     : done === items.length
-      ? "All " + items.length + " verdict points ticked ✓"
-      : done + " of " + items.length + " verdict points ticked — Tick all marks every point done at once.";
+      ? "All " + items.length + " verdict points ticked ✓ — clarity still needs client answers to clear the gate."
+      : done + " of " + items.length + " verdict points ticked — ticks alone don’t unlock the gate; client answers do.";
 }
 var tickAllBtnEl = $("tickAllBtn");
 if (tickAllBtnEl) tickAllBtnEl.addEventListener("click", function(){ setAllDone(null); });
@@ -270,78 +271,138 @@ if (tickAllBtnEl) tickAllBtnEl.addEventListener("click", function(){ setAllDone(
    the corrected prompt, DESIGN-BLUEPRINT.md and the handoff pack
    (brief.md + brief.json) as accepted, client-approved extras. */
 function generateSuggestions(){
-  var name = (state.known && state.known.title) || "the business";
+  /* Gap-driven (v57): every suggestion is derived from THIS brief's
+     actual gaps — missing/unclear items, unconfirmed archetype fields,
+     focus points and audience — and names them. Nothing already
+     confirmed or rejected is suggested, and there is no generic
+     filler list that repeats across briefs. */
+  var name = (state.clientName || "").trim() ||
+             (state.known && state.known.title) || "the business";
   var arch = (typeof currentArchVar === "function" ? currentArchVar().arch : "") || "";
-  var confirmedText = state.items.confirmed.map(function(i){ return i.text; }).join(" · ");
-  var focusText = (state.focusPoints || []).map(function(f){ return f.label; }).join(" · ");
+  var confirmed = state.items.confirmed.filter(function(i){ return !i.rejected; });
+  var confirmedText = confirmed.map(function(i){ return i.text; }).join(" · ");
+  var focus = (state.focusPoints || []).map(function(f){ return f.label; });
+  var focusText = focus.join(" · ");
+  var gaps = state.items.missing.concat(state.items.unclear)
+    .filter(function(i){ return !i.done; });
+  var gapText = gaps.map(function(i){ return i.text + " " + (i.q || ""); }).join(" · ");
   var ctx = (state.briefText + " " + confirmedText + " " + focusText + " " + arch).toLowerCase();
   var rejected = (state.rejected || []).join(" ").toLowerCase();
-  var pool = [
-    {id:"whatsapp", when:/caf|restaurant|salon|clinic|gym|fitness|shop|store|service|booking|order|bakery|hotel|coaching|repair/,
-     skip:/whatsapp/,
-     title:"One-tap WhatsApp enquiry",
-     detail:"A WhatsApp button in the header and hero that opens a chat with a prefilled message (\"Hi " + name + ", I want to know more about…\"), so visitors enquire in one tap instead of filling a form.",
-     why:"Most local customers message before they call."},
-    {id:"booking-form", when:/book|appointment|trial|class|consult|reservation|visit/,
-     skip:/booking form|enquiry form|contact form/,
-     title:"Short booking / enquiry form",
-     detail:"A 3-field form (name, phone, preferred date/time) near the top and repeated at the bottom, with a clear confirmation message after sending. No account, no long questionnaire.",
-     why:"Every extra field loses bookings."},
-    {id:"pricing", when:/menu|price|plan|membership|package|fee|course/,
-     skip:/pricing table|price comparison|plans comparison/,
-     title:"Clear pricing / plans comparison",
-     detail:"One tidy section where prices or plans sit side by side — what's included, what's not, and the most popular option highlighted. Real values only, from the client.",
-     why:"Visitors compare before they commit; make it easy."},
-    {id:"gallery", when:/product|menu|food|fashion|cloth|jewell|photo|gallery|work|portfolio|cafe|bakery|salon/,
-     skip:/gallery|photo grid/,
-     title:"Gallery / bestsellers strip",
-     detail:"A photo strip of the best work or best-selling items right after the hero, using only the client's real photos — each with a one-line caption and price if confirmed.",
-     why:"People buy what they can see."},
-    {id:"offers", when:/offer|discount|sale|deal|student|festival|season/,
-     skip:/offer banner|offers section/,
-     title:"Offers banner (real offers only)",
-     detail:"A slim banner under the header for the current offer with its end date, linking to the relevant section. Removed automatically when the offer ends — never a fake discount.",
-     why:"A dated, honest offer creates urgency."},
-    {id:"location", when:/visit|shop|cafe|restaurant|salon|clinic|gym|studio|store|address|near|local/,
-     skip:/directions|opening hours|visit us/,
-     title:"Visit us block — address, hours, directions",
-     detail:"Address, opening hours and a Get directions button in one block above the footer (and in the footer), so a visitor on their phone can reach " + name + " in two taps.",
-     why:"\"Where and when\" is the last question before visiting."},
-    {id:"faq", when:null, skip:/\bfaq\b|frequently asked/,
-     title:"FAQ section from real questions",
-     detail:"Five short answers to the questions customers actually ask (price, timing, booking, payment, location) — written from the client's own answers, placed before the final call-to-action.",
-     why:"Answers objections before they become drop-offs."},
-    {id:"trust", when:null, skip:/testimonial|reviews section|ratings strip/,
-     title:"Trust strip — real reviews only",
-     detail:"A row of genuine customer reviews/ratings with names (only ones the client can show), plus years in business or customers served if the client confirms the numbers.",
-     why:"Proof beats promises."},
-    {id:"sticky-cta", when:null, skip:/sticky|fixed call|bottom bar/,
-     title:"Sticky call / enquire bar on mobile",
-     detail:"On phones, a fixed bottom bar with Call and Enquire buttons that stays visible while scrolling — thumb-reachable, never covering content.",
-     why:"Most visitors are on phones; the action should follow them."},
-    {id:"story", when:null, skip:/about section|our story/,
-     title:"Our story strip",
-     detail:"A short about strip — who runs " + name + ", since when, and one real photo — between the main sections, in the client's own words.",
-     why:"People trust a face more than a logo."},
-    {id:"local-seo", when:null, skip:/seo|google business|search listing/,
-     title:"Local search basics",
-     detail:"Page title and description naming the service + area, headings that match what customers search, and the same name/address/phone everywhere — so " + name + " shows up for nearby searches.",
-     why:"Free visibility where customers already look."},
-    {id:"speed-a11y", when:null, skip:/accessibility|speed pass|performance pass/,
-     title:"Speed & accessibility pass",
-     detail:"Compressed images, readable contrast, keyboard-friendly menus and forms, and a phone-width check with no sideways scroll — fast on a mid-range phone and mobile data.",
-     why:"Slow or fiddly sites lose the visit before it starts."}
-  ];
-  var usable = pool.filter(function(sug){
-    return !sug.skip.test(ctx) && rejected.indexOf(sug.title.toLowerCase()) === -1;
+  function has(re){ return re.test(ctx); }
+  function gapHas(re){ return re.test(gapText.toLowerCase()); }
+  function known(key){ return !!essentialValue(key); }
+  var out = [];
+  function push(id, score, title, detail, why){
+    if (rejected.indexOf(title.toLowerCase()) !== -1) return;
+    if (out.some(function(s){ return s.id === id; })) return;
+    out.push({id:id, score:score, title:title, detail:detail, why:why});
+  }
+  var focusLead = focus.length ? focus[0] : "";
+
+  /* 1 · Direct gaps the verdict already found. */
+  if (!known("purpose") || gapHas(/purpose|goal|main action/))
+    push("purpose-cta", 100, "One clear main action for " + name,
+      "The brief never settles what a visitor should do first. Pick one primary action (book, order, call, enquire), put it in the nav and hero" +
+      (focusLead ? " beside “" + focusLead + "”" : "") +
+      ", and repeat it at the bottom — every other link stays secondary.",
+      "A site with five equal actions gets none of them clicked.");
+  if (!known("pages") || gapHas(/pages|sections/))
+    push("pages-map", 95, "Settle the page list before designing",
+      "Pages are still open for this " + (arch || "site") + ". Agree the exact list" +
+      (focusLead ? " around “" + focusLead + "”" : "") +
+      " (home plus only the pages the client names) so the nav, blueprint §3 order and preview all match.",
+      "Unsettled pages are where scope creep starts.");
+  if (!known("budget") || gapHas(/budget/))
+    push("budget-scope", 90, "Tie scope to the budget answer",
+      "Budget is unanswered. Once the client gives a range, mark which of the confirmed items" +
+      (confirmedText ? " (" + confirmed.slice(0,3).map(function(i){return i.text;}).join("; ") + ")" : "") +
+      " are in this phase and which wait — in writing, before building.",
+      "Prevents the classic mid-build “also add…” with no budget left.");
+  if (!known("date") || gapHas(/deadline|launch|by when/))
+    push("deadline-plan", 88, "Turn the urgency into a dated plan",
+      "No real deadline is on record" + (/jaldi|asap|urgent|soon/.test(ctx) ? " — only urgency words" : "") +
+      ". Get an exact launch date, then work backwards: content deadline, preview approval, build, checks.",
+      "“Jaldi” is not a date; a dated plan protects both sides.");
+  if (gapHas(/logo|photo|image|content|copy|text/) || !state.productImages.length)
+    push("asset-checklist", 85, "Collect " + name + "’s real assets first",
+      "Logo, photos and copy are the usual blockers" +
+      (focusLead ? " — especially anything showing “" + focusLead + "”" : "") +
+      ". Send the client one checklist (logo file, real photos, prices/text) with a date, and design placeholders only until they land.",
+      "Placeholder designs get approved, then real assets break them.");
+  if (gapHas(/audience|who|students|customers/) || /students?/.test(ctx))
+    push("audience-offer", 82,
+      /students?/.test(ctx) ? "A student-first path for " + name : "Design for the named audience first",
+      (/students?/.test(ctx)
+        ? "Students are the audience here: put the student offer, price and trial/booking action where a student on a phone sees them in the first screen, with ID/eligibility terms stated plainly."
+        : "Name the main audience in the hero and order sections by what they ask first" +
+          (focusLead ? " — starting with “" + focusLead + "”" : "") + "."),
+      "The first screen should answer the main audience’s first question.");
+
+  /* 2 · Archetype fields the brief has not confirmed yet. */
+  var archFields = (ARCHETYPES[arch] && ARCHETYPES[arch].fields) || [];
+  archFields.forEach(function(field, i){
+    var stem = field.toLowerCase().split(/[^a-z]+/).filter(function(w){ return w.length > 3; })[0];
+    if (stem && confirmedText.toLowerCase().indexOf(stem) !== -1) return;
+    if (stem && rejected.indexOf(stem) !== -1) return;
+    push("arch-field-" + i, 80 - i,
+      "Add " + field + " — standard for a " + arch + " site, missing here",
+      "A " + arch + " site normally answers “" + field + "” on the page; this brief doesn’t confirm it yet. Ask the client for the real values and give it a section" +
+      (focusLead ? " after “" + focusLead + "”" : "") + " — placeholders until they answer.",
+      "Visitors expect it; its absence reads as unfinished.");
   });
-  var matched = usable.filter(function(sug){ return sug.when && sug.when.test(ctx); });
-  var generic = usable.filter(function(sug){ return !sug.when; });
-  var rest = usable.filter(function(sug){
-    return matched.indexOf(sug) === -1 && generic.indexOf(sug) === -1; });
-  return matched.concat(generic, rest).slice(0, 5).map(function(sug){
-    return {id:sug.id, title:sug.title, detail:sug.detail, why:sug.why};
-  });
+
+  /* 3 · Context-matched strengthenings, tailored with this brief's facts. */
+  if (has(/book|appointment|trial|class|consult|reservation|visit/) &&
+      !/booking form|enquiry form/.test(confirmedText.toLowerCase()))
+    push("booking-form", 78, "Short booking form for " + name,
+      "Booking is confirmed" + (focusLead ? " (“" + focusLead + "” leads)" : "") +
+      " but no form is. Add a 3-field form (name, phone, preferred date/time) near the top and repeated at the bottom, with a clear confirmation message. No account, no long questionnaire.",
+      "Every extra field loses bookings.");
+  if (has(/menu|price|plan|membership|package|fee|course/) &&
+      !/pricing table|plans comparison/.test(confirmedText.toLowerCase()))
+    push("pricing", 76, "Side-by-side prices/plans for " + name,
+      "Prices or plans matter in this brief. One tidy section where they sit side by side — what’s included, what’s not, most popular highlighted. Real values only, from the client.",
+      "Visitors compare before they commit; make it easy.");
+  if (has(/offer|discount|sale|deal|student|festival|season/) &&
+      !/offer banner/.test(confirmedText.toLowerCase()))
+    push("offers", 74, "Dated offers banner (real offers only)",
+      "An offer is part of this brief. A slim banner under the header with the offer and its end date, linking to the relevant section, removed automatically when it ends — never a fake discount.",
+      "A dated, honest offer creates urgency.");
+  if (has(/caf|restaurant|salon|clinic|gym|fitness|shop|store|service|booking|order|bakery|hotel|coaching|repair/) &&
+      !/whatsapp/.test(confirmedText.toLowerCase()))
+    push("whatsapp", 72, "One-tap WhatsApp enquiry for " + name,
+      "A WhatsApp button in the header and hero opening a chat prefilled with “Hi " + name + ", I want to know more about…” so visitors enquire in one tap instead of filling a form. Needs the client’s real number first.",
+      "Most local customers message before they call.");
+  if (has(/product|menu|food|fashion|cloth|jewell|photo|gallery|work|portfolio|cafe|bakery|salon/) &&
+      !/gallery|photo grid/.test(confirmedText.toLowerCase()))
+    push("gallery", 70, "Real-photo strip" + (focusLead ? " for “" + focusLead + "”" : ""),
+      "A photo strip of the best work or best-selling items right after the hero, using only " + name + "’s real photos — one-line caption each, price only if confirmed.",
+      "People buy what they can see.");
+  if (has(/visit|shop|cafe|restaurant|salon|clinic|gym|studio|store|address|near|local/) &&
+      !/directions|opening hours|visit us/.test(confirmedText.toLowerCase()))
+    push("location", 68, "Visit-us block for " + name,
+      "Address, opening hours and a Get directions button in one block above the footer (and in the footer), so a visitor on their phone can reach " + name + " in two taps. Exact address/hours from the client only.",
+      "“Where and when” is the last question before visiting.");
+  if (focus.length > 1)
+    push("focus-order", 66, "Order sections by the focus points",
+      "This brief names " + focus.length + " focus points (" + focusText + "). Keep that exact order top-to-bottom in preview, blueprint and build, with the first getting the largest visual weight.",
+      "The client already told you what matters most — honour the order.");
+  if (gaps.length)
+    push("faq-from-gaps", 64, "FAQ built from this brief’s open questions",
+      "Turn the " + gaps.length + " still-open point" + (gaps.length === 1 ? "" : "s") +
+      " into a short FAQ once the client answers — written from their own answers, placed before the final call-to-action. No invented answers.",
+      "Answers objections before they become drop-offs.");
+  if (!/testimonial|reviews section/.test(confirmedText.toLowerCase()) &&
+      has(/trust|review|rating|years|customers|clients/))
+    push("trust", 62, "Trust strip — real reviews only",
+      "Trust came up in this brief. A row of genuine reviews/ratings with names (only ones " + name + " can show), plus years/customers only if the client confirms the numbers.",
+      "Proof beats promises.");
+
+  return out.sort(function(a, b){ return b.score - a.score; })
+    .slice(0, 5)
+    .map(function(sug){
+      return {id:sug.id, title:sug.title, detail:sug.detail, why:sug.why};
+    });
 }
 function suggestionAdded(id){
   return state.addedSuggestions.some(function(a){ return a.id === id; });
@@ -420,7 +481,8 @@ if (sugAddBtnEl) sugAddBtnEl.addEventListener("click", function(){
 function renderGate(){
   var text = $("brief").value;
   var res = isUsableRequest(text);
-  $("charCount").textContent = text.length + " characters · " + res.stats.words + " words";
+  $("charCount").textContent = text.length.toLocaleString() + " / " +
+    MAX_BRIEF_CHARS.toLocaleString() + " characters · " + res.stats.words + " words";
   var short = {length:"Length", words:"Words", meaningful:"Meaning", recognized:"Recognised"};
   $("gateRows").innerHTML = res.gates.map(function(g){
     var pct = Math.min(100, Math.round(g.value / g.target * 100));
@@ -438,15 +500,23 @@ function renderGate(){
     msg.className = "";
   }
   var inFlight = (typeof analyseInFlight !== "undefined" && analyseInFlight);
-  $("analyzeBtn").disabled = !res.usable || inFlight;
+  var overCap = text.length > MAX_BRIEF_CHARS;
+  $("analyzeBtn").disabled = !res.usable || inFlight || overCap;
   var hint = $("debriefHint");
   if (hint){
     hint.textContent = inFlight ? "Debrief running…"
-      : res.usable ? "Ready."
+      : overCap ? "Too long — trim to " + MAX_BRIEF_CHARS.toLocaleString() +
+          " characters (now " + text.length.toLocaleString() + "). Nothing is cut silently."
+      : res.usable && text.length > 4000
+        ? "Long brief — the full text is sent (up to " +
+          MAX_BRIEF_CHARS.toLocaleString() + " characters); the debrief may take a little longer. Ctrl+Enter to debrief."
+      : res.usable ? "Ready. Ctrl+Enter to debrief."
       : !text.trim() ? "Paste a message to enable Debrief."
       : "Add more detail — see Signal check.";
   }
-  $("analyzeBtn").title = res.usable && !inFlight ? ""
+  $("analyzeBtn").title = overCap
+    ? "Trim the brief to " + MAX_BRIEF_CHARS.toLocaleString() + " characters first"
+    : res.usable && !inFlight ? ""
     : inFlight ? "A debrief is already running"
     : "Add more detail first — see Signal check";
   if (typeof syncRescanBtn === "function") syncRescanBtn();
@@ -473,6 +543,7 @@ function resetAnalysisToEmpty(keepError){
   if (typeof hideAnalysing === "function") hideAnalysing();
   state.items = {confirmed:[], unclear:[], missing:[]};
   state.analyzed = false; state.briefText = "";
+  document.body.classList.remove("has-debrief");
   state.answers = {}; state.answerRecords = []; state.originalBriefText = "";
   state.scannedAnswersKey = "[]"; state.lastRescan = null; state.rescanCount = 0;
   state.known = {}; state.typos = [];
@@ -516,7 +587,7 @@ function renderDemos(){
       '<span class="t">' + esc(d.title) + '</span>' +
       '<span class="k">' + esc(d.tags.join(" · ")) + '</span>' +
       '<span class="p" aria-hidden="true">\u201c' + esc(d.prompt) + '\u201d</span>' +
-      '<span class="run-note" aria-hidden="true">▶ One click runs an AI debrief</span></button></li>';
+      '<span class="run-note" aria-hidden="true">▶ Runs a fresh AI debrief + preview — uses AI credits</span></button></li>';
   }).join("");
   Array.prototype.forEach.call(document.querySelectorAll(".sample-btn"), function(btn){
     btn.addEventListener("click", function(){
@@ -528,7 +599,7 @@ function renderDemos(){
       $("brief").value = d.prompt;
       renderGate();
       analyzeWithLoading();
-      toast("Sample loaded — AI is checking it now…");
+      toast("Sample loaded — fresh AI debrief running (uses AI credits)…");
     });
     btn.addEventListener("keydown", function(e){
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -787,18 +858,55 @@ function essentialKnown(key){
   return state.items.confirmed.concat(state.items.unclear, state.items.missing)
     .some(function(i){ return i.key === key && i.done; });
 }
-function computeClarity(){
+/* An item only counts as ANSWERED when the client's answer text is on
+   record (or the value is known from the brief itself). A bare tick is
+   bookkeeping, not information (v57): ticked-but-unanswered essentials
+   earn partial credit, ticked vague/abusive/typo words keep half their
+   penalty, and ticks alone can never push clarity over the build gate —
+   the gate needs real answers (or a brief that was already clear). */
+function itemAnswered(it){
+  if (!it) return false;
+  if (it.key && essentialValue(it.key)) return true;
+  var nq = normQuestion(it.q || "");
+  return (state.answerRecords || []).some(function(r){
+    return (it.key && r.key === it.key) ||
+           (nq && normQuestion(r.q) === nq);
+  });
+}
+function computeClarity(ignoreTicks){
   var all = state.items.confirmed.concat(state.items.unclear, state.items.missing);
   if (!state.analyzed || !all.length) return null;
   var confirmedPts = 45 * Math.min(state.items.confirmed.length, 4) / 4;
-  var knownCount = ESSENTIALS.filter(essentialKnown).length;
-  var essentialPts = 35 * knownCount / ESSENTIALS.length;
-  var open = state.items.unclear.filter(function(i){ return !i.done; });
-  var vagueN = open.filter(function(i){ return i.key.indexOf("vague-") === 0; }).length;
-  var abusiveN = open.filter(function(i){ return i.key.indexOf("abusive-") === 0; }).length;
-  var typoN = open.filter(function(i){ return i.key.indexOf("typo-") === 0; }).length;
-  var languagePts = Math.max(0, 20 - Math.min(9, vagueN * 3) - Math.min(10, abusiveN * 5) - Math.min(6, typoN * 2));
-  return Math.max(0, Math.min(100, Math.round(confirmedPts + essentialPts + languagePts)));
+  var essentialScore = 0;
+  ESSENTIALS.forEach(function(key){
+    if (essentialValue(key)) essentialScore += 1;
+    else if (!ignoreTicks && state.items.confirmed.concat(state.items.unclear, state.items.missing)
+        .some(function(i){ return i.key === key && i.done; }))
+      essentialScore += itemAnswered(
+        state.items.confirmed.concat(state.items.unclear, state.items.missing)
+          .filter(function(i){ return i.key === key && i.done; })[0]) ? 1 : 0.35;
+  });
+  var essentialPts = 35 * essentialScore / ESSENTIALS.length;
+  function penalty(prefix, per, cap){
+    var n = 0;
+    state.items.unclear.forEach(function(i){
+      if (i.key.indexOf(prefix) !== 0) return;
+      if (!i.done || ignoreTicks) n += 1;
+      else if (!itemAnswered(i)) n += 0.5; /* ticked, not answered: half */
+    });
+    return Math.min(cap, n * per);
+  }
+  var languagePts = Math.max(0, 20 - penalty("vague-", 3, 9) -
+    penalty("abusive-", 5, 10) - penalty("typo-", 2, 6));
+  var score = Math.max(0, Math.min(100,
+    Math.round(confirmedPts + essentialPts + languagePts)));
+  /* Hard rule: if the brief on its own (ticks ignored) is below the
+     gate and no client answer is on record, ticks cannot unlock it. */
+  if (!ignoreTicks && score >= BUILD_GATE &&
+      !(state.answerRecords || []).length &&
+      computeClarity(true) < BUILD_GATE)
+    score = BUILD_GATE - 1;
+  return score;
 }
 function exportUnlocked(){
   return state.approved || (state.clarity !== null && state.clarity >= BUILD_GATE);
@@ -844,6 +952,7 @@ function recordAnswer(key, q, answer){
   if (found){ found.answer = answer; if (key) found.key = key; }
   else state.answerRecords.push({key:key || "", q:q || "", answer:answer});
   rebuildAnswersDict();
+  if (typeof scheduleSaveDraft === "function") scheduleSaveDraft();
 }
 /* Answers typed but not saved yet (open questions + edits to answers
    on record). Typing alone enables Rescan; clicking it collects these. */
@@ -1063,6 +1172,13 @@ function renderQuestions(){
         '<button type="button" data-save-answer="' + it.id + '">Save</button>' +
       '</div></div>';
   }).join("");
+  if (typeof draftPending !== "undefined" && draftPending){
+    qs.forEach(function(it){
+      var v = draftPending[normQuestion(it.q)];
+      var inp = document.querySelector('[data-answer-for="' + it.id + '"]');
+      if (v && inp && !inp.value) inp.value = v;
+    });
+  }
   Array.prototype.forEach.call(document.querySelectorAll("[data-save-answer]"), function(btn){
     btn.addEventListener("click", function(){ saveAnswer(Number(btn.dataset.saveAnswer)); });
   });
@@ -1601,8 +1717,17 @@ function normalizeSavedBrief(e, i){
                            e.preview_html || "");
   if (!prompt.trim() && !previewHtml.trim()) return null;
   var clarity = e.clarity != null ? e.clarity : e.score;
+  var history = (Array.isArray(e.history) ? e.history : [])
+    .filter(function(h){ return h && typeof h === "object" && h.previewHtml; })
+    .map(function(h){
+      return {runNo:h.runNo || null, redesigns:h.redesigns || 0,
+              date:String(h.date || ""), clarity:(h.clarity != null &&
+                isFinite(Number(h.clarity))) ? Math.round(Number(h.clarity)) : null,
+              previewHtml:String(h.previewHtml || "")};
+    }).slice(0, 3);
   return {
     id: String(e.id || ("saved-" + i + "-" + (e.date || e.createdAt || ""))),
+    clientName: String(e.clientName || e.client || e.project || "").trim(),
     prompt: prompt,
     snippet: String(e.snippet || savedBriefSnippet(prompt)),
     clarity: (clarity != null && isFinite(Number(clarity)))
@@ -1611,7 +1736,8 @@ function normalizeSavedBrief(e, i){
     previewHtml: previewHtml,
     runNo: e.runNo || null,
     redesigns: e.redesigns || 0,
-    sessionId: String(e.sessionId || "")
+    sessionId: String(e.sessionId || ""),
+    history: history
   };
 }
 function loadSavedBriefs(){
@@ -1632,6 +1758,17 @@ function persistSavedBriefs(entries){
       localStorage.setItem(SAVED_BRIEFS_KEY, JSON.stringify(list));
       return list;
     }catch(e){
+      /* Quota: shed oldest run-history previews first (latest design
+         per brief always survives), then oldest entries. */
+      var trimmed = false;
+      for (var hi = list.length - 1; hi >= 0 && !trimmed; hi--){
+        if (list[hi].history && list[hi].history.length > 1){
+          list[hi] = Object.assign({}, list[hi],
+            {history:list[hi].history.slice(0, list[hi].history.length - 1)});
+          trimmed = true;
+        }
+      }
+      if (trimmed) continue;
       if (list.length > 1){ list = list.slice(0, list.length - 1); continue; }
       /* One entry alone is too big (usually embedded data: images in
          the design): strip those and try once more before giving up. */
@@ -1657,22 +1794,41 @@ function saveCurrentBriefPreview(){
   var entries = loadSavedBriefs();
   var existing = -1;
   entries.forEach(function(e, i){
-    if (existing < 0 && e.sessionId === savedBriefsSessionId &&
-        e.runNo === p.runNo && e.prompt === prompt) existing = i;
+    if (existing < 0 && e.prompt === prompt) existing = i;
   });
+  var prev = existing >= 0 ? entries[existing] : null;
+  var sameRun = prev && prev.sessionId === savedBriefsSessionId &&
+                prev.runNo === p.runNo;
+  /* Run history (v57): keep the last 3 previews of this brief. A
+     redesign of the same run replaces its history slot; a fresh run
+     pushes a new one. */
+  var history = prev ? (prev.history || []).slice() : [];
+  var slot = {runNo:p.runNo || null, redesigns:p.redesigns || 0,
+              date:new Date().toISOString(),
+              clarity:(state.clarity != null && isFinite(Number(state.clarity)))
+                ? Math.round(Number(state.clarity)) : null,
+              previewHtml:String(p.html)};
+  if (sameRun && history.length && history[0].runNo === slot.runNo)
+    history[0] = slot;
+  else if (!history.length || history[0].previewHtml !== slot.previewHtml)
+    history.unshift(slot);
+  history = history.slice(0, 3);
   var entry = {
-    id: existing >= 0 ? entries[existing].id
+    id: prev ? prev.id
       : "saved-" + Date.now().toString(36) + "-" +
         Math.random().toString(36).slice(2, 8),
+    clientName: (state.clientName ||
+                 (($("clientName") || {}).value || "")).trim() ||
+                (prev ? prev.clientName || "" : ""),
     prompt: prompt,
     snippet: savedBriefSnippet(prompt),
-    clarity: (state.clarity != null && isFinite(Number(state.clarity)))
-      ? Math.round(Number(state.clarity)) : null,
-    date: new Date().toISOString(),
+    clarity: slot.clarity,
+    date: slot.date,
     previewHtml: String(p.html),
     runNo: p.runNo || null,
     redesigns: p.redesigns || 0,
-    sessionId: savedBriefsSessionId
+    sessionId: savedBriefsSessionId,
+    history: history
   };
   if (existing >= 0) entries.splice(existing, 1);
   entries.unshift(entry);
@@ -1698,19 +1854,33 @@ function openHtmlInNewTab(html){
   a.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); }, 120000);
 }
+var savedSearchQuery = "";
 function renderSavedBriefs(entriesOpt){
   var box = $("savedBriefsList");
   if (!box) return;
-  var entries = entriesOpt || loadSavedBriefs();
+  var allEntries = entriesOpt || loadSavedBriefs();
+  var q = savedSearchQuery.trim().toLowerCase();
+  var entries = q ? allEntries.filter(function(e){
+    return ((e.clientName || "") + " " + e.prompt + " " + (e.snippet || ""))
+      .toLowerCase().indexOf(q) !== -1;
+  }) : allEntries;
   var note = $("savedBriefsNote");
   if (note)
-    note.textContent = entries.length
-      ? entries.length + " saved on this device only \u2014 newest first, " +
-        "last " + SAVED_BRIEFS_MAX + " kept, in your browser. Nothing is " +
-        "uploaded; remove any entry and it is gone."
+    note.textContent = allEntries.length
+      ? allEntries.length + " saved on this device only \u2014 newest first, " +
+        "last " + SAVED_BRIEFS_MAX + " kept with run history, in your browser. " +
+        "Export a JSON backup or import one to move them; remove any entry and it is gone."
       : "Saved on this device only \u2014 the last " + SAVED_BRIEFS_MAX +
-        " briefs with their previews, kept in your browser. Nothing is " +
-        "uploaded; remove any entry and it is gone.";
+        " briefs with their previews and run history, kept in your browser. " +
+        "Export a JSON backup or import one to move them; remove any entry and it is gone.";
+  var expBtn = $("savedExportBtn");
+  if (expBtn) expBtn.disabled = !allEntries.length;
+  if (q && allEntries.length && !entries.length){
+    box.innerHTML = '<p class="saved-empty">No saved brief matches \u201c' +
+      esc(savedSearchQuery.trim()) + '\u201d \u2014 clear the search to see all ' +
+      allEntries.length + '.</p>';
+    return;
+  }
   if (!entries.length){
     box.innerHTML = '<p class="saved-empty">No saved briefs yet \u2014 debrief ' +
       'a brief and, once its preview is ready, it lands here with the ' +
@@ -1722,7 +1892,9 @@ function renderSavedBriefs(entriesOpt){
   });
   box.innerHTML = '<ul class="saved-list">' + entries.map(function(e, i){
     var hasPreview = !!sanitized[i];
-    var meta = esc(formatSavedBriefDate(e.date)) +
+    var meta = (e.clientName
+        ? '<span class="saved-client">' + esc(e.clientName) + '</span> \u00b7 ' : "") +
+      esc(formatSavedBriefDate(e.date)) +
       (e.clarity != null ? " \u00b7 <b>clarity " + e.clarity + "/100</b>" : "") +
       (e.runNo ? " \u00b7 run #" + esc(e.runNo) : "") +
       (e.redesigns ? " \u00b7 redesign " + esc(e.redesigns) : "");
@@ -1745,7 +1917,17 @@ function renderSavedBriefs(entriesOpt){
       '<button type="button" data-saved-load="' + i + '">Load prompt</button>' +
       '<button type="button" class="saved-remove" data-saved-remove="' + i +
         '">Remove</button>' +
-      '</div></div></li>';
+      '</div>' +
+      ((e.history && e.history.length >= 1)
+        ? '<div class="saved-history"><span>Run history:</span>' +
+          e.history.map(function(h, hi){
+            return '<button type="button" data-saved-history="' + i + ":" + hi + '">' +
+              (h.runNo ? "Run #" + esc(h.runNo) : "Earlier run") +
+              (h.redesigns ? " \u00b7 redesign " + esc(h.redesigns) : "") +
+              (hi === 0 ? " (latest)" : "") + ' \u2197</button>';
+          }).join("") + '</div>'
+        : "") +
+      '</div></li>';
   }).join("") + '</ul>';
   /* Thumbnails are the actual saved designs, sandboxed (no scripts)
      and scaled down; srcdoc is set as a property, never interpolated. */
@@ -1776,12 +1958,30 @@ function renderSavedBriefs(entriesOpt){
           return;
         }
         $("brief").value = e.prompt;
+        state.clientName = e.clientName || "";
+        var cn = $("clientName"); if (cn) cn.value = state.clientName;
         renderGate();
         var scan = $("scan");
         if (scan && scan.scrollIntoView)
           scan.scrollIntoView({behavior:"smooth", block:"start"});
         $("brief").focus({preventScroll:true});
         toast("Saved prompt loaded \u2014 press Debrief with AI to run it fresh.");
+      });
+    });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-saved-history]"),
+    function(btn){
+      btn.addEventListener("click", function(){
+        var parts = String(btn.dataset.savedHistory).split(":");
+        var e = entries[Number(parts[0])];
+        var h = e && e.history && e.history[Number(parts[1])];
+        if (!h || !h.previewHtml){
+          toast("That run’s preview is no longer saved.");
+          return;
+        }
+        openHtmlInNewTab(sanitizePreviewHtml(h.previewHtml));
+        toast("Run " + (h.runNo ? "#" + h.runNo : "preview") +
+          " opened in a new tab" +
+          (h.date ? " \u2014 saved " + formatSavedBriefDate(h.date) : "") + ".");
       });
     });
   Array.prototype.forEach.call(box.querySelectorAll("[data-saved-remove]"),
@@ -1797,6 +1997,78 @@ function renderSavedBriefs(entriesOpt){
     });
 }
 renderSavedBriefs();
+/* Saved-brief tools (v57): search by client/project/words, export a JSON
+   backup, import one back (merged, de-duplicated, capped at the max). */
+(function(){
+  var cnInput = $("clientName");
+  if (cnInput) cnInput.addEventListener("input", function(){
+    state.clientName = cnInput.value;
+  });
+  var search = $("savedSearch"), exp = $("savedExportBtn"),
+      imp = $("savedImportBtn"), file = $("savedImportInput"),
+      note = $("savedToolsNote");
+  if (search) search.addEventListener("input", function(){
+    savedSearchQuery = search.value;
+    renderSavedBriefs();
+  });
+  if (exp) exp.addEventListener("click", function(){
+    var entries = loadSavedBriefs();
+    if (!entries.length){ toast("No saved briefs to export yet."); return; }
+    var payload = {app:"BriefReady", kind:"saved-briefs",
+                   exportedAt:new Date().toISOString(), entries:entries};
+    var url = URL.createObjectURL(new Blob(
+      [JSON.stringify(payload, null, 2) + "\n"], {type:"application/json"}));
+    var a = document.createElement("a");
+    a.href = url; a.download = "briefready-saved-briefs.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    if (note) note.textContent = "Exported " + entries.length +
+      " saved brief" + (entries.length === 1 ? "" : "s") + " ✓";
+    toast("Saved briefs exported — briefready-saved-briefs.json");
+  });
+  if (imp && file) imp.addEventListener("click", function(){ file.click(); });
+  if (file) file.addEventListener("change", function(){
+    var f = file.files && file.files[0];
+    file.value = "";
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var parsed = JSON.parse(String(reader.result || ""));
+        var list = Array.isArray(parsed) ? parsed
+          : (parsed && Array.isArray(parsed.entries) ? parsed.entries : null);
+        if (!list) throw new Error("not a BriefReady saved-briefs file");
+        var incoming = list.map(normalizeSavedBrief).filter(Boolean);
+        if (!incoming.length) throw new Error("no saved briefs in that file");
+        var merged = loadSavedBriefs(), added = 0;
+        incoming.forEach(function(e){
+          var dup = merged.some(function(x){
+            return x.id === e.id ||
+              (x.prompt === e.prompt && x.date === e.date);
+          });
+          if (!dup){ merged.push(e); added++; }
+        });
+        merged.sort(function(a, b){
+          return String(b.date).localeCompare(String(a.date)); });
+        var saved = persistSavedBriefs(merged.slice(0, SAVED_BRIEFS_MAX));
+        renderSavedBriefs(saved || loadSavedBriefs());
+        if (note) note.textContent = added
+          ? "Imported " + added + " brief" + (added === 1 ? "" : "s") + " ✓"
+          : "Nothing new — those briefs are already saved.";
+        toast(added ? "Imported " + added + " saved brief" +
+              (added === 1 ? "" : "s") + " ✓"
+            : "Nothing imported — already saved here.");
+      }catch(err){
+        if (note) note.textContent = "Import failed — pick a BriefReady saved-briefs JSON export.";
+        toast("Import failed — that file isn’t a BriefReady saved-briefs export.");
+      }
+    };
+    reader.onerror = function(){
+      toast("Import failed — the file couldn’t be read.");
+    };
+    reader.readAsText(f);
+  });
+})();
 
 /* Compact, evidence-checked brief JSON for /api/preview. Important
    facts first (the backend caps the JSON it forwards), client answers
@@ -1837,7 +2109,7 @@ function previewBriefPayload(prepared){
       var o = {kind:r.kind, name:r.name || r.title || r.host || "",
                url:r.url || "", tags:r.tags || [], note:r.note || ""};
       if (r.profile && r.styleApplied)
-        o.fetchedStyle = {colors:r.profile.colors, fonts:r.profile.fonts,
+        o.fetchedStyle = {colors:r.profile.colors, fonts:cleanFontNames(r.profile.fonts),
           patterns:r.profile.patterns, layoutHints:r.profile.layoutHints,
           headlineWeight:r.profile.headlineWeight,
           headlineScale:r.profile.headlineScale,
@@ -1862,8 +2134,11 @@ function previewBriefPayload(prepared){
       return (r.tags || []).indexOf("rolling-text") !== -1 ||
         (r.fetchedStyle && (r.fetchedStyle.patterns || []).indexOf("rolling-text") !== -1);
     });
+  var sectionOrder = canonicalSectionOrder();
   return {
     originalBrief: state.briefText,
+    clientName: (state.clientName || "").trim() || null,
+    sectionOrder: sectionOrder,
     architecture: architecture,
     marqueeAsked: marqueeAsked,
     namedColours: namedColours,
@@ -1932,7 +2207,9 @@ function previewBriefPayload(prepared){
       "must not appear; reference styles are inspiration, never a copy. " +
       "ARCHITECTURE THIS RUN: " + architecture.name + " (" + architecture.id +
       ") — build that nav/hero/product-presentation structure, not a " +
-      "generic template. BANNED DEFAULTS: " +
+      "generic template. SECTION ORDER (exact, same as DESIGN-BLUEPRINT.md §3): " +
+      sectionOrder.join(" → ") +
+      " — build the sections in this order, no reordering, no extra sections. BANNED DEFAULTS: " +
       (marqueeAsked
         ? "a rolling strap/marquee only because the brief/reference asked for it; "
         : "NO rolling strap/marquee (the brief never asked for one); ") +
@@ -2671,7 +2948,7 @@ function designPointOuts(arch, variant){
   var d = null, sections = [], pages = [];
   try{
     d = handoffData();
-    sections = bpSections(d);
+    sections = canonicalSections(d);
     pages = bpPages(d);
   }catch(e){ /* point-outs still print from state alone */ }
   var focus = state.focusPoints || [];
@@ -2871,8 +3148,8 @@ function designPointOuts(arch, variant){
         if (p.headlineWeight || p.headlineScale)
           bits.push("headline" + (p.headlineWeight ? " weight " + p.headlineWeight : "") +
             (p.headlineScale ? ", scale ×" + p.headlineScale : ""));
-        if (p.fonts && p.fonts.length)
-          bits.push("type like " + p.fonts.join(", ") + " (generic equivalent)");
+        if (p.fonts && cleanFontNames(p.fonts).length)
+          bits.push("type like " + cleanFontNames(p.fonts).join(", ") + " (generic equivalent)");
       }
       if (bits.length)
         refNotes.push((r.name || r.title || r.host || r.url || "reference") +
@@ -2904,6 +3181,8 @@ function buildCorrected(arch, variant){
     ? "✓ Client approved — ready to build."
     : "DRAFT — not approved yet. No clarity, no build.");
   lines.push("");
+  if ((state.clientName || "").trim())
+    lines.push("Client / project: " + state.clientName.trim() + " (label added by you in BriefReady).");
   lines.push("Build a website for " + blank("title", "Title") + " — logo: " + blank("logo", "Logo") + ".");
   lines.push((state.answers["site-type"] ? "Site type (confirmed by client): "
     : state.manualType ? "Site type (chosen by you): "
@@ -2981,7 +3260,7 @@ function buildCorrected(arch, variant){
         var p = r.profile, bits = [];
         if (p.colors.length && (r.tags || []).indexOf("not-colour") === -1)
           bits.push("colours " + p.colors.join(", "));
-        if (p.fonts.length) bits.push("type " + p.fonts.join(", ") + " (use a generic equivalent)");
+        if (cleanFontNames(p.fonts).length) bits.push("type " + cleanFontNames(p.fonts).join(", ") + " (use a generic equivalent)");
         if (p.headlineWeight || p.headlineScale)
           bits.push("headline" + (p.headlineWeight ? " weight " + p.headlineWeight : "") +
             (p.headlineScale ? ", scale ×" + p.headlineScale : ""));
@@ -3092,18 +3371,18 @@ function syncHandoffBtn(){
   var st = handoffStatus(), p = previewState();
   btn.disabled = !st.ready;
   btn.title = st.ready
-    ? "Download DESIGN-BLUEPRINT.md, brief.md, corrected-prompt.md, preview.html, brief.json and README.txt as one ZIP"
+    ? "Download DESIGN-BLUEPRINT.md, design-tokens.css, brief.md, corrected-prompt.md, preview.html, brief.json and README.txt as one ZIP"
     : "Debrief a brief first — the handoff pack is built from the debrief";
   if (note){
     note.textContent = !st.ready
-      ? "Handoff pack unlocks after a debrief — it bundles the design blueprint, brief, corrected prompt, AI preview, structured JSON and a README into one ZIP."
+      ? "Handoff pack unlocks after a debrief — it bundles the design blueprint, design tokens, brief, corrected prompt, AI preview, structured JSON and a README into one ZIP."
       : st.draft
       ? "⚠ DRAFT pack — clarity is below " + BUILD_GATE + "/100, so the blueprint, brief and README are marked DRAFT. No clarity, no build. " +
         (p.status === "ready" ? "Includes the AI preview."
                               : "Preview not generated yet — preview.html will say so.")
       : "One ZIP for whoever builds next: design blueprint first, then brief, corrected prompt, " +
         (p.status === "ready" ? "AI preview" : "preview note (not generated yet)") +
-        ", structured JSON and README.";
+        ", design tokens, structured JSON and README.";
   }
   /* Blueprint preview/download ride the same gate as the pack. */
   var bpPrev = $("blueprintPreviewBtn"), bpDl = $("blueprintDownloadBtn"),
@@ -3159,6 +3438,8 @@ function handoffData(){
     clarity:state.clarity, buildGate:BUILD_GATE,
     clientApproved:!!state.approved,
     originalBrief:state.briefText,
+    clientName:(state.clientName || "").trim() || null,
+    sectionOrder:canonicalSectionOrder(),
     siteType:av.arch || "", styleDirection:av.variant || "",
     known:state.known || {},
     confirmed:state.items.confirmed.map(handoffItem),
@@ -3348,6 +3629,9 @@ function handoffReadme(d){
   lines.push("                    plus a copy-paste master prompt at the");
   lines.push("                    top. Upload ONLY this file to any");
   lines.push("                    vibe-coding tool and it builds the site.");
+  lines.push("design-tokens.css   Palette/type/spacing as CSS custom");
+  lines.push("                    properties — named colours only, roles");
+  lines.push("                    suggested. Import it and build on it.");
   lines.push("brief.md            Confirmed / unclear / missing with evidence,");
   lines.push("                    focus points, questions and answers.");
   lines.push("corrected-prompt.md The clean prompt — hand this to whoever");
@@ -3459,6 +3743,19 @@ function bpSections(d){
                    items:other});
   return sections;
 }
+/* Single source of truth for section order (v57): the AI preview payload,
+   DESIGN-BLUEPRINT.md §3 and the corrected prompt's design point-outs all
+   read this exact list, so what the client approves is what gets built. */
+function canonicalSections(d){
+  try{
+    return bpSections(d || {confirmed:state.items.confirmed.map(handoffItem)});
+  }catch(e){ return []; }
+}
+function canonicalSectionOrder(d){
+  return ["Header / nav", "Hero"]
+    .concat(canonicalSections(d).map(function(s){ return s.name; }))
+    .concat(["Footer"]);
+}
 function bpPages(d){
   var raw = (d.known && d.known.pages) || "";
   var pages = String(raw).split(/[,/·|]/).map(function(p){ return p.trim(); })
@@ -3475,7 +3772,7 @@ function bpLuminance(hex){
 function handoffBlueprintMd(d){
   var L = [], known = d.known || {};
   var title = known.title || "[Business / site name: ?]";
-  var sections = bpSections(d), pages = bpPages(d);
+  var sections = canonicalSections(d), pages = bpPages(d);
   var focus = d.focusPoints || [];
   var openQ = d.questions.filter(function(q){ return !q.answered; });
   var mustQ = openQ.filter(function(q){ return q.priority === "must"; });
@@ -3708,7 +4005,7 @@ function handoffBlueprintMd(d){
   try{
     ((typeof refs !== "undefined" && refs) ? refs : []).forEach(function(r){
       if (r.profile && r.styleApplied && r.profile.fonts)
-        r.profile.fonts.forEach(function(f){
+        cleanFontNames(r.profile.fonts).forEach(function(f){
           if (refFonts.indexOf(f) === -1) refFonts.push(f); });
     });
   }catch(e){ /* references are inspiration only */ }
@@ -4038,6 +4335,73 @@ if (blueprintPrevEl) blueprintPrevEl.addEventListener("click", function(){
     blueprintPrevEl.setAttribute("aria-expanded", "false");
   }
 });
+/* design-tokens.css (v57): the palette/type/spacing decisions as ready
+   CSS custom properties — named colours only, roles labelled suggested. */
+function handoffDesignTokensCss(d){
+  var colours = [];
+  try{
+    colours = parseColours(String(d.originalBrief || "").split(
+      (d.known && d.known.title) || "\u0000").join(" ") +
+      " " + ((d.clientAnswers || {})["style"] || ""));
+  }catch(e){ colours = []; }
+  var L = [];
+  L.push("/* BriefReady design tokens" + (d.draft ? " — DRAFT" : "") +
+         " · generated " + d.generatedAt + " */");
+  L.push("/* Colours: ONLY the hues the client named (+ tints/shades).");
+  L.push("   Roles are suggested — confirm exact shades with the client. */");
+  L.push(":root {");
+  if (colours.length){
+    var byLight = colours.slice().sort(function(a, b){
+      return bpLuminance(b.hex) - bpLuminance(a.hex); });
+    var darkest = byLight[byLight.length - 1], lightest = byLight[0];
+    var darkGround = d.styleDirection === "Dark" || bpLuminance(darkest.hex) < 0.12;
+    var bg = darkGround ? darkest : lightest;
+    var primary = colours.filter(function(c){ return c.name !== bg.name; })[0] || bg;
+    var ink = colours.filter(function(c){
+      return c.name !== bg.name && c.name !== primary.name; })[0] ||
+      (darkGround ? lightest : darkest);
+    L.push("  --color-bg: " + bg.hex + ";        /* " + bg.name + " — background / hero ground (suggested) */");
+    L.push("  --color-primary: " + primary.hex + ";  /* " + primary.name + " — buttons, links, highlights (suggested) */");
+    L.push("  --color-ink: " + ink.hex + ";       /* " + ink.name + " — text / footer ground (suggested) */");
+    colours.forEach(function(c){
+      L.push("  --color-" + c.name.replace(/\s+/g, "-") + ": " + c.hex +
+             "; /* named by the client — must visibly appear */");
+    });
+  } else {
+    L.push("  /* No colours named yet — palette to confirm. Do not invent brand colours. */");
+    L.push("  --color-bg: #ffffff; /* placeholder */");
+    L.push("  --color-primary: #111111; /* placeholder */");
+    L.push("  --color-ink: #111111; /* placeholder */");
+  }
+  L.push("");
+  L.push("  /* Type (suggested scale — direction: " +
+         (d.styleDirection || "to confirm") + ") */");
+  L.push("  --font-display: system-ui, sans-serif; /* swap for the confirmed display face */");
+  L.push("  --font-body: system-ui, sans-serif;");
+  L.push("  --text-h1: clamp(2.5rem, 6vw, 4rem);");
+  L.push("  --text-h2: clamp(1.75rem, 3.5vw, 2.25rem);");
+  L.push("  --text-body: 1.0625rem;");
+  L.push("  --leading-body: 1.5;");
+  L.push("");
+  L.push("  /* Layout & spacing (suggested defaults) */");
+  L.push("  --content-max: 1200px;");
+  L.push("  --pad-x-mobile: 20px;");
+  L.push("  --pad-x-desktop: 40px;");
+  L.push("  --section-y-mobile: 48px;");
+  L.push("  --section-y-desktop: 80px;");
+  L.push("  --radius: 12px;");
+  L.push("  --tap-min: 44px;");
+  L.push("  --transition: 240ms ease;");
+  L.push("}");
+  L.push("");
+  L.push("/* Section order (same as preview + DESIGN-BLUEPRINT.md §3): " +
+         (d.sectionOrder || canonicalSectionOrder()).join(" → ") + " */");
+  L.push("/* Architecture: " + (d.layoutArchitecture
+    ? d.layoutArchitecture.name + " (" + d.layoutArchitecture.id + ")"
+    : "to confirm") + " */");
+  L.push("");
+  return L.join("\n");
+}
 function buildHandoffFiles(){
   /* Rebuild the corrected prompt first so corrected-prompt.md always
      carries the current design point-outs (architecture can change on
@@ -4048,6 +4412,7 @@ function buildHandoffFiles(){
     ? $("corrected").value : "";
   return {data:d, files:[
     {name:"DESIGN-BLUEPRINT.md", text:handoffBlueprintMd(d)},
+    {name:"design-tokens.css", text:handoffDesignTokensCss(d)},
     {name:"brief.md", text:handoffBriefMd(d)},
     {name:"corrected-prompt.md",
      text:(corrected ? toMarkdown(corrected)
@@ -4326,6 +4691,34 @@ function normalizePatternId(raw){
   if (/centred|centered|center-hero/.test(s)) return "centred";
   return /^[a-z][a-z0-9-]{1,40}$/.test(s) ? s : "";
 }
+/* Font-name cleanup (v57): fetched profiles leak nonsense names
+   (icon fonts, CSS vars, lowercase slugs like "new-york", unknown
+   single lowercase words like "quakiez"). Keep real, recognisable
+   family names only, title-cased, weight/style suffixes stripped. */
+var KNOWN_FONT_WORDS = ("lato roboto inter poppins montserrat raleway nunito rubik karla " +
+  "archivo manrope outfit sora jost lexend mulish hind mukta barlow cabin heebo " +
+  "quicksand comfortaa baloo fredoka caveat pacifico satisfy cookie playfair " +
+  "merriweather lora garamond georgia times arial helvetica verdana tahoma " +
+  "oswald bebas anton impact exo ubuntu oxygen dosis titillium fira noto " +
+  "source open pt ibm space plus jakarta grotesk plex mono serif sans").split(" ");
+function cleanFontName(raw){
+  var name = String(raw || "").split(",")[0].replace(/['"]/g, "").trim();
+  name = name.replace(/\s+(thin|extralight|light|regular|medium|semibold|semi-bold|bold|extrabold|extra-bold|black|italic|oblique|variable|vf)\b.*$/i, "").trim();
+  if (!name || name.length < 3 || name.length > 40) return "";
+  if (/var\(|--|fontawesome|font awesome|material|glyph|icon|icomoon|entypo|dashicons|genericons/i.test(name)) return "";
+  if (/^[a-z0-9]+(-[a-z0-9]+)+$/.test(name)) return ""; /* lowercase slug */
+  if (/^[a-z]+$/.test(name) && KNOWN_FONT_WORDS.indexOf(name) === -1) return "";
+  if (!/^[A-Za-z][A-Za-z0-9 ]*$/.test(name)) return "";
+  return name.replace(/\b[a-z]/g, function(c){ return c.toUpperCase(); });
+}
+function cleanFontNames(list){
+  var out = [];
+  (list || []).forEach(function(f){
+    var n = cleanFontName((f && (f.family || f.name || f.font)) || f);
+    if (n && out.indexOf(n) === -1) out.push(n);
+  });
+  return out.slice(0, 4);
+}
 function normalizeRefProfile(data){
   var p = (data && (data.profile || data.styleProfile || data.reference || data.result)) || data || {};
   if (p && typeof p.style === "object" && p.style) p = Object.assign({}, p, p.style);
@@ -4342,13 +4735,9 @@ function normalizeRefProfile(data){
     .forEach(function(c){ var hx = normHexColor(c); if (hx && colors.indexOf(hx) === -1) colors.push(hx); });
   colors = colors.slice(0, 6);
 
-  var fonts = [];
-  firstArray(p.fonts, p.fontFamilies, typo.fonts, design.fonts).forEach(function(f){
-    var name = String((f && (f.family || f.name || f.font)) || f || "").split(",")[0].replace(/['"]/g, "").trim();
-    if (name && fonts.indexOf(name) === -1) fonts.push(name);
-  });
-  var headlineFont = String(p.headlineFont || head.fontFamily || head.font || typo.headlineFont || "").split(",")[0].replace(/['"]/g, "").trim();
-  var bodyFont = String(p.bodyFont || typo.bodyFont || typo.fontFamily || p.fontFamily || "").split(",")[0].replace(/['"]/g, "").trim();
+  var fonts = cleanFontNames(firstArray(p.fonts, p.fontFamilies, typo.fonts, design.fonts));
+  var headlineFont = cleanFontName(p.headlineFont || head.fontFamily || head.font || typo.headlineFont || "");
+  var bodyFont = cleanFontName(p.bodyFont || typo.bodyFont || typo.fontFamily || p.fontFamily || "");
   [headlineFont, bodyFont].forEach(function(f){ if (f && fonts.indexOf(f) === -1) fonts.push(f); });
   fonts = fonts.slice(0, 4);
 
@@ -4455,7 +4844,7 @@ function effectiveRefStyle(){
       if (cols.length) out.colors = cols.slice(0, 6);
     }
     if (prof && a.type){
-      prof.fonts.forEach(function(f){ if (out.fonts.indexOf(f) === -1) out.fonts.push(f); });
+      cleanFontNames(prof.fonts).forEach(function(f){ if (out.fonts.indexOf(f) === -1) out.fonts.push(f); });
       if (!headFont && prof.headlineFont) headFont = prof.headlineFont;
       if (!bodyFont && prof.bodyFont) bodyFont = prof.bodyFont;
       if (!headFont && prof.fonts[0]) headFont = prof.fonts[0];
@@ -4741,9 +5130,9 @@ function refStyleCardHTML(r, i){
             (p.archivedAt ? " " + esc(p.archivedAt) : "")
         : "Style imported ✓") + '</b>' +
       (p.source === "brand"
-        ? ' · that site blocks full style fetches — add a screenshot for layout/type'
+        ? ' · that site blocks full style fetches — brand colours only, may be out of date; add a screenshot for layout/type'
         : p.source === "archive"
-          ? ' · that site blocks direct server fetches'
+          ? ' · that site blocks direct server fetches — archived colours may be out of date'
           : '') +
       (r.styleApplied ? '' : ' · removed') + '</p>';
   } else {
@@ -4756,8 +5145,8 @@ function refStyleCardHTML(r, i){
         return '<span class="swatch"><i style="background:' + esc(c) + '"></i>' + esc(c) + '</span>';
       }).join("") + '</div>';
     var lines = [];
-    if (p.fonts.length)
-      lines.push("<b>Type:</b> " + p.fonts.map(function(f){
+    if (cleanFontNames(p.fonts).length)
+      lines.push("<b>Type:</b> " + cleanFontNames(p.fonts).map(function(f){
         return esc(f) + " → " + genericFontLabel(f);
       }).join(" · "));
     if (p.headlineWeight || p.headlineScale)
@@ -5137,15 +5526,14 @@ function updateThemeStatus(pref){
   var eff = effectiveTheme(pref);
   $("themePrefNote").textContent = themeSaveFailed
     ? "this session only"
-    : (pref === "system" ? "saved · follows system (" + eff + ")" : "saved · " + pref);
+    : (pref === "system" ? eff : pref);
 }
 $("themeSel").addEventListener("change", function(){
   applyTheme(this.value, true);
   toast(themeSaveFailed
     ? "Theme: " + this.value + " (this session only)"
-    : this.value === "system"
-      ? "Theme: system (" + effectiveTheme("system") + " now) · saved"
-      : "Theme: " + this.value + " · saved");
+    : "Theme: " + (this.value === "system"
+        ? effectiveTheme("system") + " (system)" : this.value));
 });
 /* Follow live OS changes while the preference is "system" (CSS switches the
    tokens itself; this refreshes resolved values, preview labels and status). */
@@ -5698,7 +6086,12 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
        in the rescanned text, never folded into it). */
     rebuildAnswersDict();
   } else {
-    state.answerRecords = []; state.answers = {};
+    /* Autosaved answers for this exact brief survive a fresh debrief
+       (v57); a different brief starts clean. */
+    var keepDraftAnswers = (typeof draftBriefText !== "undefined" &&
+      draftBriefText === text && state.answerRecords.length);
+    if (!keepDraftAnswers){ state.answerRecords = []; state.answers = {}; }
+    else rebuildAnswersDict();
     state.lastRescan = null; state.scannedAnswersKey = "[]";
     state.rescanCount = 0;
     state.originalBriefText = text;
@@ -5711,6 +6104,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   state.manualType = false; state.manualStyle = false;
   state.briefText = text;
   state.analyzed = true;
+  document.body.classList.add("has-debrief");
   state.analysisError = "";
   state.detectedArch = mapArch(b.business && b.business.type) ||
                        mapArch(b.site_type || b.archetype || b.type || b.business_type) || "";
@@ -5782,10 +6176,12 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   else if (typeof b.pages === "string" && evidenceValid(b.pages, text)) state.known.pages = b.pages;
   var deadline = b.deadline || {}, budget = b.budget || {};
   var dateVal = deadline.value || (typeof b.deadline === "string" ? b.deadline : b.date);
-  if (dateVal && (evidenceValid(deadline.evidence, text) || evidenceValid(dateVal, text)))
+  /* Deadline only if quoted (v57): the date itself must appear in the
+     client's words — urgency evidence ("jaldi") never proves a date. */
+  if (dateVal && evidenceValid(dateVal, text))
     state.known.date = String(dateVal).trim();
   var budgetVal = budget.value || (typeof b.budget === "string" ? b.budget : "");
-  if (budgetVal && (evidenceValid(budget.evidence, text) || evidenceValid(budgetVal, text)))
+  if (budgetVal && evidenceValid(budgetVal, text))
     state.known.budget = String(budgetVal).trim();
   if (b.content && b.content.logoProvided && /\blogo\b/i.test(text))
     state.known.logo = "mentioned in brief";
@@ -5816,8 +6212,13 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   });
   var flags = b.flags || {};
   var aiVague = [], aiAbusive = [], aiTypos = [];
+  var urgencyWords = [];
   (Array.isArray(flags.vague) ? flags.vague : []).forEach(function(w){
     var word = String((w && w.text) || w || "").trim();
+    if (word && /^(jaldi|asap|urgent|urgently|soon|quickly|fast|turant|abhi|immediately)$/i.test(word)){
+      if (evidenceValid(word, text)) urgencyWords.push(word.toLowerCase());
+      return;
+    }
     if (word && evidenceValid(word, text)){
       aiVague.push(word.toLowerCase());
       add(unclear, "“" + word + "” — vague word. What exactly should this look like?",
@@ -5826,6 +6227,11 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
          q:"You said “" + word + "” — what should that look like? A reference site you like would pin it down."});
     }
   });
+  if (urgencyWords.length && !state.known.date)
+    add(missing, "Deadline — client said \u201c" + urgencyWords[0] + "\u201d (urgent), but no date",
+      quoteAround(text, urgencyWords[0]),
+      {key:"date", priority:"must",
+       q:"By what exact date do you need this live? \u201c" + urgencyWords[0] + "\u201d tells us it is urgent, not when."});
   (Array.isArray(flags.abusive) ? flags.abusive : []).forEach(function(w){
     var word = String((w && w.text) || w || "").trim();
     if (word && evidenceValid(word, text)){
@@ -5917,6 +6323,13 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   }).filter(Boolean);
   if (crit.length) state.aiCriteria = crit;
 
+  [unclear, missing].forEach(function(list){
+    list.forEach(function(it){
+      if (/jaldi|asap|urgent|turant/i.test(it.q || "") &&
+          /what should that look like|reference site/i.test(it.q || ""))
+        it.q = "By what exact date do you need this live? Urgency words tell us it is urgent, not when.";
+    });
+  });
   state.items = {confirmed:confirmed, unclear:unclear, missing:missing};
   $("detectNote").textContent = "AI debrief run #" + runNo + " — please confirm: " +
     (state.detectedArch || "site type not named by AI — pick one above") +
@@ -6149,6 +6562,9 @@ function analyzeWithLoading(opts){
     return;
   }
   var text = opts.textOverride || $("brief").value.trim();
+  if (!opts.isRescan && text.length > MAX_BRIEF_CHARS){
+    toast("Brief is over " + MAX_BRIEF_CHARS.toLocaleString() +
+      " characters — trim it first; nothing is cut silently."); return; }
   if (!opts.isRescan && !isUsableRequest(text).usable){ toast("The gate has not passed yet — add more detail first."); return; }
   analyseInFlight = true;
   $("analyzeBtn").disabled = true;
@@ -6433,9 +6849,17 @@ function clearBriefWithUndo(){
      in-flight request and invalidates the run, so no stale debrief
      lands after the clear. Undo restores the text only. */
   var cleared = $("brief").value;
-  $("brief").value = ""; resetAnalysisToEmpty(); renderGate(); $("brief").focus();
+  var clearedName = state.clientName ||
+    (($("clientName") || {}).value || "");
+  $("brief").value = ""; state.clientName = "";
+  var cnClear = $("clientName"); if (cnClear) cnClear.value = "";
+  resetAnalysisToEmpty(); renderGate(); $("brief").focus();
+  if (typeof clearDraft === "function") clearDraft();
   if (cleared.trim()) toastUndo("Cleared.", function(){
-    $("brief").value = cleared; renderGate(); $("brief").focus();
+    $("brief").value = cleared; state.clientName = clearedName;
+    var cnUndo = $("clientName"); if (cnUndo) cnUndo.value = clearedName;
+    renderGate(); $("brief").focus();
+    if (typeof scheduleSaveDraft === "function") scheduleSaveDraft();
   });
 }
 $("clearBtn").addEventListener("click", clearBriefWithUndo);
@@ -6662,6 +7086,7 @@ document.addEventListener("keydown", function(e){
          Only background clicks/keys merely skip the animation. */
       leaving = true;
       entered = true;
+      try{ localStorage.setItem("briefready-intro-seen","1"); }catch(e){}
       markReady(true);
       clearTimeout(readyTimer);
       setAppInert(false);
@@ -6727,6 +7152,7 @@ document.addEventListener("keydown", function(e){
       ready = true;
       setAppInert(false);
       ensureBriefUsable(false);
+      if (startBtn) startBtn.addEventListener("click", enterApp);
       wireLogo();
       window.__BRIEFREADY_INTRO_WIRED__ = true;
       return;
@@ -6815,6 +7241,71 @@ document.addEventListener("keydown", function(e){
     unlockApp("intro-init-error", false, false);
     window.__BRIEFREADY_INTRO_WIRED__ = true;
   }
+})();
+
+/* ============ Autosave prompt + answers (v57) =====================
+   The brief text, saved answers and half-typed answers are kept on
+   this device as you type, and restored on the next visit. Clear
+   removes the draft. Nothing leaves the browser. */
+var DRAFT_KEY = "briefready-draft-v57";
+var draftPending = {}, draftBriefText = "", draftSaveTimer = null;
+function saveDraft(){
+  try{
+    var pending = {};
+    Array.prototype.forEach.call(document.querySelectorAll("[data-answer-for]"), function(inp){
+      var it = (typeof findItem === "function") ? findItem(Number(inp.dataset.answerFor)) : null;
+      if (it && inp.value.trim()) pending[normQuestion(it.q || it.text)] = inp.value;
+    });
+    draftPending = pending;
+    draftBriefText = $("brief").value;
+    if (!draftBriefText.trim() && !state.answerRecords.length &&
+        !(state.clientName || "").trim()){
+      localStorage.removeItem(DRAFT_KEY); return;
+    }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      brief: draftBriefText, answers: state.answerRecords,
+      clientName: (state.clientName ||
+        (($("clientName") || {}).value || "")).trim(),
+      pending: pending, ts: Date.now()
+    }));
+  }catch(e){ /* storage blocked: autosave is best-effort */ }
+}
+function scheduleSaveDraft(){
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveDraft, 400);
+}
+function clearDraft(){
+  draftPending = {}; draftBriefText = "";
+  try{ localStorage.removeItem(DRAFT_KEY); }catch(e){}
+}
+document.addEventListener("input", function(e){
+  var t = e.target;
+  if (t && (t.id === "brief" || t.id === "clientName" ||
+            t.hasAttribute("data-answer-for") ||
+            t.hasAttribute("data-edit-answer")))
+    scheduleSaveDraft();
+});
+(function restoreDraft(){
+  try{
+    var raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (!d || typeof d.brief !== "string" ||
+        (!d.brief.trim() && !(d.clientName || "").trim())) return;
+    $("brief").value = d.brief;
+    if (typeof d.clientName === "string" && d.clientName.trim()){
+      state.clientName = d.clientName;
+      var cnEl = $("clientName"); if (cnEl) cnEl.value = d.clientName;
+    }
+    draftBriefText = d.brief;
+    draftPending = (d.pending && typeof d.pending === "object") ? d.pending : {};
+    if (Array.isArray(d.answers) && d.answers.length){
+      state.answerRecords = d.answers.filter(function(r){
+        return r && r.q && r.answer;
+      });
+      rebuildAnswersDict();
+    }
+  }catch(e){ /* corrupt draft: start clean */ }
 })();
 
 /* ============ Init ============ */

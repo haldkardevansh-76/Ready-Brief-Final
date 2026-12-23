@@ -238,7 +238,26 @@ function ensureColours(html, named) {
   return { html: out, injected: missing.map((c) => c.name) };
 }
 
+
+// v57 abuse guard: per-IP rate limit + daily cap + origin check (in-memory,
+// resets on cold start — enough to stop scripted credit drain on a demo link).
+const _hits=new Map(); let _day="",_dayCount=0;
+function guard(req,res,limit=20,daily=400){
+  const origin=String(req.headers.origin||req.headers.referer||"");
+  const host=String(req.headers.host||"");
+  if(origin && host && !origin.includes(host) && !/localhost|127\.0\.0\.1/.test(origin))
+    {res.status(403).json({error:"Cross-origin calls not allowed"});return false;}
+  const ip=String(req.headers["x-forwarded-for"]||req.socket?.remoteAddress||"unknown").split(",")[0].trim();
+  const now=Date.now(), today=new Date().toISOString().slice(0,10);
+  if(today!==_day){_day=today;_dayCount=0;}
+  if(++_dayCount>daily){res.status(429).json({error:"Daily demo limit reached — try tomorrow"});return false;}
+  const arr=(_hits.get(ip)||[]).filter(t=>now-t<60000); arr.push(now); _hits.set(ip,arr);
+  if(arr.length>limit){res.status(429).json({error:"Too many requests — wait a minute"});return false;}
+  return true;
+}
+
 export default async function handler(req, res) {
+  if(req.method==="POST" && !guard(req,res,20)) return;
   res.setHeader("Cache-Control", "no-store");
   const key = process.env.ADAPTION_API_KEY;
   if (req.method === "GET") {

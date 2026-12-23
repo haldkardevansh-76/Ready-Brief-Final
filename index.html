@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261223-designpointouts-v56">
-<!-- Export cache-busting: reference style.css?v=20261223-designpointouts-v56 and script.js?v=20261223-designpointouts-v56 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
-<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
+<meta name="briefready-build" content="20261223-savedbriefs-v58">
+<!-- Export cache-busting: reference style.css?v=20261223-savedbriefs-v58 and script.js?v=20261223-savedbriefs-v58 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <script>
@@ -29,14 +29,26 @@
 })();
 </script>
 <title>BriefReady — Vague in. Clear out.</title>
+<meta name="description" content="BriefReady turns a messy client message into confirmed, unclear and missing — with evidence, prioritised questions, an AI preview and a design blueprint. No clarity, no build.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BriefReady">
+<meta property="og:title" content="BriefReady — Vague in. Clear out.">
+<meta property="og:description" content="Paste a messy client brief. Get confirmed / unclear / missing with receipts, questions to ask, an AI preview and a handoff blueprint.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="BriefReady — Vague in. Clear out.">
+<meta name="twitter:description" content="Paste a messy client brief. Get confirmed / unclear / missing with receipts, questions to ask, an AI preview and a handoff blueprint.">
+<meta name="twitter:image" content="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223-designpointouts-v56">
-<noscript></noscript>
+<link rel="stylesheet" href="style.css?v=20261223-savedbriefs-v58">
+<noscript><style>.intro{display:none!important}body.intro-open{overflow:auto}</style></noscript>
 </head>
 <body class="intro-open">
-<!-- Opening screen: shown on every fresh load/reload. Only an explicit
+<!-- Opening screen: shown on first visit; returning users (seen flag set
+     by an explicit Start click) skip straight to the scanner, logo brings
+     it back. Only an explicit
      click/tap on the Start button (or Enter/Space while that button itself
      is focused) enters the scanner. A click or key during the animation
      only skips to the settled intro; stray Enter/Space/clicks never enter.
@@ -71,6 +83,27 @@
     <span>clarity /100 · build gate 70</span>
   </div>
 </section>
+<script>
+/* Returning users skip the intro (v57): the flag is set only after an
+   explicit Start click. First visit has no flag and sees the full intro;
+   the logo still brings the intro back any time. */
+(function(){
+  try{
+    if (localStorage.getItem("briefready-intro-seen") === "1"){
+      var intro = document.getElementById("intro");
+      if (intro){
+        intro.style.setProperty("display","none","important");
+        intro.style.setProperty("visibility","hidden","important");
+        intro.style.setProperty("pointer-events","none","important");
+        intro.setAttribute("aria-hidden","true");
+      }
+      document.body.classList.remove("intro-open");
+      document.body.classList.add("app-entered");
+      window.__BRIEFREADY_INTRO_SKIPPED__ = "returning-user";
+    }
+  }catch(e){ /* storage blocked: intro shows as before */ }
+})();
+</script>
 
 <header class="nav" id="top">
   <div class="nav-in">
@@ -81,9 +114,9 @@
     <div class="theme">
       <span id="themePrefNote" aria-live="polite"></span>
       <select id="themeSel" aria-label="Theme preference">
-        <option value="system" selected>◐ System</option>
-        <option value="light">○ Light</option>
-        <option value="dark">● Dark</option>
+        <option value="system" selected>System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
       </select>
     </div>
   </div>
@@ -110,6 +143,11 @@
       <div class="tool-main">
         <div class="client-said">
           <label for="brief">The client said…</label>
+        </div>
+        <div class="client-name-row">
+          <input type="text" id="clientName" autocomplete="off" maxlength="80"
+            placeholder="Client / project name (optional) — saved with the brief"
+            aria-label="Client or project name (optional)">
         </div>
         <div class="bubble">
           <textarea id="brief" autocomplete="off" placeholder="“Need a modern cyan coffee site ASAP, menu and prices, for our cafe…”"></textarea>
@@ -140,7 +178,7 @@
 
       <div class="tool-side">
         <div class="tool-block" id="samplesTop">
-          <p class="tool-label"><b>Samples</b></p>
+          <p class="tool-label"><b>Samples</b> · <span class="ref-count">one click runs a fresh AI debrief + preview — uses AI credits</span></p>
           <ul class="sample-list" id="demoList"></ul>
         </div>
         <div class="tool-block" id="refsTop">
@@ -268,7 +306,7 @@
           <button id="handoffBtn" type="button" disabled title="Debrief a brief first — the handoff pack is built from the debrief">Download handoff pack ↓</button>
           <span id="copyNote" aria-live="polite"></span>
         </div>
-        <p id="handoffNote" aria-live="polite">Handoff pack unlocks after a debrief — it bundles the design blueprint, brief, corrected prompt, AI preview, structured JSON and a README into one ZIP.</p>
+        <p id="handoffNote" aria-live="polite">Handoff pack unlocks after a debrief — it bundles the design blueprint, design tokens, brief, corrected prompt, AI preview, structured JSON and a README into one ZIP.</p>
         <div class="blueprint" aria-labelledby="h-blueprint">
           <h3 id="h-blueprint">Design blueprint <span class="bp-file">DESIGN-BLUEPRINT.md</span></h3>
           <p>The one file to design from — and the only file a vibe-coding tool needs: upload just DESIGN-BLUEPRINT.md and it builds the site from the master prompt inside. Summary, architecture, section order, palette, type, components, placeholders and asset checklist, built only from what the client confirmed. First inside the handoff pack, or grab it on its own.</p>
@@ -292,8 +330,15 @@
         <p class="hint-line">Every finished preview is saved here with its brief — prompt, clarity, date and the design itself. See preview reopens the saved design; Load prompt puts the brief back in the box.</p>
       </div>
     </div>
+    <div class="row saved-tools">
+      <input type="search" id="savedSearch" placeholder="Search saved briefs — client, project or words…" aria-label="Search saved briefs">
+      <button type="button" id="savedExportBtn">Export saved ↓</button>
+      <button type="button" id="savedImportBtn">Import saved ↑</button>
+      <input type="file" id="savedImportInput" accept="application/json,.json" hidden>
+      <span id="savedToolsNote" aria-live="polite"></span>
+    </div>
     <div id="savedBriefsList" aria-live="polite"></div>
-    <p class="saved-note" id="savedBriefsNote">Saved on this device only — the last 10 briefs with their previews, kept in your browser. Nothing is uploaded; remove any entry and it is gone.</p>
+    <p class="saved-note" id="savedBriefsNote">Saved on this device only — the last 10 briefs with their previews and run history, kept in your browser. Export a JSON backup or import one to move them; remove any entry and it is gone.</p>
   </section>
 
   <!-- 05 · WHAT'S NEXT (handoff pack shipped; 3rd feature changed) -->
@@ -370,7 +415,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261223-designpointouts-v56. It is independent of the
+     script.js?v=20261223-savedbriefs-v58. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -379,7 +424,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261223-designpointouts-v56";
+  var BUILD = "20261223-savedbriefs-v58";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){
@@ -591,7 +636,6 @@
   window.setTimeout(function(){ check("final-watchdog"); }, 12000);
 })();
 </script>
-
-<script src="script.js?v=20261223-designpointouts-v56"></script>
+<script src="script.js?v=20261223-savedbriefs-v58"></script>
 </body>
 </html>

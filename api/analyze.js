@@ -7,7 +7,7 @@ export const config = { maxDuration: 60 };
 
 const ENDPOINT = "https://api.prod.adaptionlabs.ai/api/v1/responses";
 const MODEL = process.env.ADAPTION_MODEL || "glm-5.3-flash";
-const MAX_CHARS = 4000;
+const MAX_CHARS = 12000;
 // Multi-attach caps, mirrored in the frontend: 3 logo/product images
 // combined, 4 reference screenshots, total data-URL payload capped.
 const MAX_LOGO_PRODUCT = 3;
@@ -65,6 +65,8 @@ Rules:
 - Every confirmed item MUST carry "evidence": a short exact quote copied from the
   client's text. No quote = do not confirm it; put it in unknowns instead.
 - Vague words (modern, ASAP, premium, best...) are unclear, never confirmed facts.
+- Deadline: ONLY if an explicit date/day is quoted in the text. Urgency words (jaldi, ASAP, urgent, fast) mean urgency, NOT a date — never invent a calendar date from them; deadline stays null and becomes a must-ask.
+- Vague-word clarification questions ONLY for visual/style terms (bold, modern, premium). Never ask what urgency/time words (jaldi, ASAP) "look like".
 - Flag abusive words, vague words and likely typos separately.
 - Unknowns: ask only what blocks building. Must-ask usually includes exact title,
   logo, purpose/main action, pages, deadline and budget when unstated.
@@ -125,6 +127,7 @@ function validate(brief, originalText) {
     warnings.push(`Colour "${c.name}" removed: not named in brief.`);
     return false;
   });
+  if(brief.deadline?.value && !evidenceOk(brief.deadline.evidence)){warnings.push("Deadline removed: no quoted date in brief.");brief.deadline={value:null,evidence:""};}
   brief.focusPoints = (brief.focusPoints || []).filter((p) => {
     if (evidenceOk(p.evidence)) return true;
     warnings.push(`Focus point "${p.point}" removed: evidence not found in brief.`);
@@ -173,7 +176,26 @@ function outputTextOf(data) {
   return parts.join("");
 }
 
+
+// v57 abuse guard: per-IP rate limit + daily cap + origin check (in-memory,
+// resets on cold start — enough to stop scripted credit drain on a demo link).
+const _hits=new Map(); let _day="",_dayCount=0;
+function guard(req,res,limit=20,daily=400){
+  const origin=String(req.headers.origin||req.headers.referer||"");
+  const host=String(req.headers.host||"");
+  if(origin && host && !origin.includes(host) && !/localhost|127\.0\.0\.1/.test(origin))
+    {res.status(403).json({error:"Cross-origin calls not allowed"});return false;}
+  const ip=String(req.headers["x-forwarded-for"]||req.socket?.remoteAddress||"unknown").split(",")[0].trim();
+  const now=Date.now(), today=new Date().toISOString().slice(0,10);
+  if(today!==_day){_day=today;_dayCount=0;}
+  if(++_dayCount>daily){res.status(429).json({error:"Daily demo limit reached — try tomorrow"});return false;}
+  const arr=(_hits.get(ip)||[]).filter(t=>now-t<60000); arr.push(now); _hits.set(ip,arr);
+  if(arr.length>limit){res.status(429).json({error:"Too many requests — wait a minute"});return false;}
+  return true;
+}
+
 export default async function handler(req, res) {
+  if(req.method==="POST" && !guard(req,res,20)) return;
   res.setHeader("Cache-Control", "no-store");
   const key = process.env.ADAPTION_API_KEY;
   // Health/key check first: frontend calls GET before every analysis.
@@ -200,7 +222,7 @@ export default async function handler(req, res) {
   const images = parsedImages.images;
   const countRole = (role) => images.filter((i) => i.role === role).length;
   if (text.length < 10) return res.status(400).json({ error: "Brief too short" });
-  if (text.length > MAX_CHARS) return res.status(400).json({ error: `Brief over ${MAX_CHARS} chars` });
+  const briefText = text.length>MAX_CHARS ? text.slice(0,7000)+"\n[...middle trimmed for length...]\n"+text.slice(-4500) : text;
 
   const started = Date.now();
   // Overall time budget: Vercel kills the function at maxDuration (60s),
@@ -236,7 +258,7 @@ export default async function handler(req, res) {
             : instructions,
           input: images.length
             ? [{ role: "user", content: [
-                { type: "input_text", text },
+                { type: "input_text", text: briefText },
                 ...images.flatMap((im, idx) => [
                   { type: "input_text",
                     text: `Attached image ${idx + 1} of ${images.length} — role: ${im.role} (“${im.name}”)` +
@@ -246,7 +268,7 @@ export default async function handler(req, res) {
                   { type: "input_image", image_url: im.dataUrl },
                 ]),
               ] }]
-            : text,
+            : briefText,
           temperature: 0.2, max_output_tokens: 1800, store: false,
         }),
       });
