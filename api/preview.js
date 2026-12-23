@@ -17,6 +17,62 @@ export const config = { maxDuration: 60 };
 const ENDPOINT = "https://api.prod.adaptionlabs.ai/api/v1/responses";
 const MODEL = process.env.ADAPTION_MODEL || "glm-5.3-flash";
 
+// Preview architectures (v55): previews kept repeating the same rolling
+// strap + plain white nav bar + uniform product-box grid. The frontend
+// rotates an architecture id every debrief/redesign (seed hash picks one
+// when none is sent); each direction fixes nav style, hero and product
+// presentation together. A marquee/strap and a product grid are allowed
+// ONLY when the brief or a reference actually asks for them.
+const ARCHITECTURES = {
+  "editorial": {
+    name: "Editorial masthead + list rows",
+    direction: "Newspaper/magazine masthead: brand centred in a serif face between thin rules, nav as a single centred row of small caps links under the masthead (no white bar box). Hero = large serif headline + standfirst + one wide image/placeholder band. Products/items = numbered editorial list rows (01, 02, 03…) with hairline dividers, name left, detail/price right — NOT boxes.",
+  },
+  "dark-immersive": {
+    name: "Dark full-bleed + bands",
+    direction: "Dark design: transparent nav overlaid on a full-bleed dark hero (brand + links in light text, no white bar). Hero fills the viewport width with oversized type. Products/items = alternating full-width bands (image side swaps each row), each band a different tint — NOT a card grid.",
+  },
+  "side-rail": {
+    name: "Side-rail nav + stacked sections",
+    direction: "Fixed left sidebar rail (brand at top, nav links stacked vertically, contact/CTA at the bottom of the rail); main content column offset to the right of the rail. Hero = compact intro block, not full-screen. Products/items = stacked wide rows inside the content column with thumbnail left, text right.",
+  },
+  "poster": {
+    name: "Poster type + index list",
+    direction: "Brutalist poster: slim accent-coloured top strip with brand left and one CTA right (not a white nav), then a huge multi-line headline filling the width, thick borders and hard shadows. Products/items = index/table list with bold row numbers, uppercase names and ruled lines — NOT rounded boxes.",
+  },
+  "boutique": {
+    name: "Floating pill nav + alternating rows",
+    direction: "Floating pill nav: a centred rounded-full bar with soft shadow floating over an airy centred hero (brand inside the pill). Generous whitespace, refined serif/sans pairing. Products/items = large alternating editorial rows (image left/text right, then swapped), one per row — NOT a grid.",
+  },
+  "catalogue": {
+    name: "Coloured header + dense list",
+    direction: "Catalogue: solid brand-colour header band (brand + search/CTA inside the band, category links in a second darker strip under it — no white nav). Compact hero strip, then dense product list rows: small square thumbnail, name + one-line detail, price/action at the right edge, tight dividers.",
+  },
+  "split": {
+    name: "Split hero + zigzag",
+    direction: "Split-screen hero: left half solid colour with headline + CTA, right half image/placeholder; minimal nav links overlaid top-right only (no full nav bar). Products/items = zigzag sections alternating colour panels and image panels down the page.",
+  },
+  "bottom-nav": {
+    name: "Bottom nav + horizontal rail",
+    direction: "App-like: slim top brand row (brand left, one action right), sticky bottom navigation bar with 4-5 labelled items. Hero = bold headline block with a large rounded image card. Products/items = horizontal scroll-snap rail of tall cards (overflow-x:auto) — a rail, not a wrapped grid.",
+  },
+};
+const ARCHITECTURE_IDS = Object.keys(ARCHITECTURES);
+
+function hashSeed(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function pickArchitecture(brief, runSeed) {
+  const wanted = String(brief?.architecture?.id || brief?.architectureId || "");
+  const id = ARCHITECTURES[wanted]
+    ? wanted
+    : ARCHITECTURE_IDS[hashSeed(String(runSeed)) % ARCHITECTURE_IDS.length];
+  return { id, ...ARCHITECTURES[id] };
+}
+
 function outputTextOf(data) {
   if (data?.output_text) return data.output_text;
   const parts = [];
@@ -229,13 +285,36 @@ export default async function handler(req, res) {
   const logo = logos[0] || null;
   const named = namedColoursOf(brief);
   const colourList = named.map((c) => `${c.name} (${c.hex})`).join(", ");
+  const architecture = pickArchitecture(brief, runSeed);
+  // A rolling strap / product grid only when actually asked for — in the
+  // brief text, the frontend's marqueeAsked flag, reference tags, or a
+  // fetched reference pattern. Otherwise both are banned defaults.
+  const briefText = JSON.stringify(brief).toLowerCase();
+  const marqueeAsked = brief?.marqueeAsked === true ||
+    /marquee|rolling text|scrolling text|ticker/.test(
+      String(brief?.originalBrief || "").toLowerCase()) ||
+    /"rolling-text"/.test(briefText);
+  const gridAsked = references.length > 0 ||
+    /\bgrid\b|category blocks|product blocks/.test(
+      String(brief?.originalBrief || "").toLowerCase());
 
-  const instructions = `You are BriefReady's preview designer. Design ONE fresh website preview page as a single self-contained HTML document with inline <style> only. NO JavaScript, NO external fonts/images/links. CSS animation is allowed (e.g. a marquee).
+  const instructions = `You are BriefReady's preview designer. Design ONE fresh website preview page as a single self-contained HTML document with inline <style> only. NO JavaScript, NO external fonts/images/links. Subtle CSS animation is allowed.
+
+ARCHITECTURE THIS RUN (mandatory — this is what makes this run structurally different): ${architecture.name}. ${architecture.direction}
+BANNED DEFAULTS (previews kept repeating these — a design using them fails):
+- ${marqueeAsked
+  ? "A rolling strap/marquee is allowed ONLY because the brief/reference asked for it; keep it to one strip."
+  : "NO rolling strap, marquee, ticker or scrolling-text bar anywhere — the brief never asked for one."}
+- NO plain white top nav bar (white strip, logo left, links right) unless the architecture above explicitly describes a light masthead/pill — the nav must match the architecture.
+- ${gridAsked
+  ? "A product/category block grid is allowed for the reference/brief-asked section only; every other section follows the architecture's presentation."
+  : "NO uniform grid of identical product boxes/cards — present products/items exactly as the architecture says (list rows, bands, rail, zigzag…)."}
+- Never combine strap + white nav + product grid together.
 
 Grounding rules (strict):
 - Use ONLY facts from the brief JSON. Unknown title = "[Title?]". Never invent business name, prices (use "₹ ?"), products, menu items, hours, phone, claims, discounts or offers (no "70% OFF", "free shipping" unless the brief says so — use dashed placeholders like "offer to be confirmed" instead, including inside a marquee).
 ${named.length
-  ? `- COLOURS — EVERY named colour must visibly appear: ${colourList}. Give EACH one a real visible role (marquee bar, hero, section bands, category-block borders/backgrounds, buttons, footer) — not just a hairline. Before finishing, check them off one by one: ${named.map((c) => c.name).join(" ✓, ")} ✓. A design missing any of them (e.g. no yellow) is a failure. Use only these colours and their tints/shades, plus neutral white/grey/black for text and surfaces.`
+  ? `- COLOURS — EVERY named colour must visibly appear: ${colourList}. Give EACH one a real visible role (nav band/rail, hero, section bands, list-row accents/borders, buttons, footer) — not just a hairline. Before finishing, check them off one by one: ${named.map((c) => c.name).join(" ✓, ")} ✓. A design missing any of them (e.g. no yellow) is a failure. Use only these colours and their tints/shades, plus neutral white/grey/black for text and surfaces.`
   : `- Colours: none named in the brief — neutral grey/white with a dashed "colours to be confirmed" note.`}
 - Rejected features must NOT appear. Unclear features appear only as dashed "to be confirmed" placeholders.
 - If the brief says images blank/later, use dotted blank placeholder areas labelled "image to come" — a full grid of empty blocks is exactly right, do not skip the blocks.
@@ -248,9 +327,11 @@ ${products.length
 ${references.length
   ? `- REFERENCE SCREENSHOTS ATTACHED (${references.length}): recreate their section STRUCTURE in the preview as combined inspiration — e.g. if they show a grid of category/product blocks, build that grid: each block = blank dotted image box on top (or an attached product image), category label under it, a dashed placeholder offer/price line (never copy its % OFF text), and "Shop Now". Use up to 8–12 compact blocks so it reads like the references. Structure and rhythm only — never copy their photos, brands, product names or offer text.`
   : `- No reference screenshot attached.`}
-- If the brief asks for a moving horizontal bar/marquee, build it with CSS @keyframes translating a repeated strip endlessly; marquee words come only from the brief (categories/features it names) or dashed placeholders — no invented offers.
-- Run seed ${runSeed}: make the layout composition, typography scale, spacing and section order visibly different from a generic template and from other runs — vary hero structure (split/centred/full-bleed/editorial/catalogue/list), alignment, card shapes. Same brief, fresh design each run. Structure the client explicitly asked for (logo in header, reference blocks, marquee, named colours) is NOT optional variation — always include it.
-- Include nav, hero, main content sections matching confirmed type/features, and footer with placeholders.
+${marqueeAsked
+  ? "- The brief/reference asked for a moving horizontal bar/marquee: build ONE with CSS @keyframes translating a repeated strip endlessly; its words come only from the brief (categories/features it names) or dashed placeholders — no invented offers."
+  : "- No marquee/rolling strap (see banned defaults)."}
+- Run seed ${runSeed}: within the architecture above, vary typography scale, spacing, alignment, corner shapes and section order so no two runs look alike. Same brief, fresh design each run — but the architecture's nav, hero and product presentation are fixed for this run. Structure the client explicitly asked for (logo in the architecture's nav, reference blocks, named colours${marqueeAsked ? ", the marquee" : ""}) is NOT optional variation — always include it.
+- Include the architecture's nav, its hero, main content sections matching confirmed type/features, and a footer with placeholders.
 - Make it genuinely beautiful: strong hierarchy, generous spacing, refined type (system serif/sans stacks), subtle borders/shadows. Responsive-ish, max-width container.
 - Add a small dashed strip at top: "Preview from confirmed details only — dashed = to be confirmed".
 Keep the whole document compact: under ~11,000 characters, concise CSS with short class names; repeated blocks must be compact markup. Speed matters, but completeness matters more: logo, every product image, every named colour, and the reference blocks must all be there.
@@ -318,6 +399,9 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
       const usage = body.usage || {};
       return { html, meta: {
         model: body.model || model,
+        architecture: architecture.name,
+        architectureId: architecture.id,
+        marqueeAsked,
         costUsd: usage.cost ?? null, creditsSpent: usage.cost ?? null,
         logoEmbedded: Boolean(logo && html.includes(logo)),
         logosProvided: logos.length,

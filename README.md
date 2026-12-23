@@ -70,7 +70,22 @@ first if storage fills); older entries without a saved preview say
   reference link and extracts a style profile (colours, fonts, headline
   scale, rolling-text/bold-headline and other generic patterns) for
   inspiration recreation in the preview. It does not copy the site's code,
-  text or assets; copy/don't-copy tags gate what is applied.
+  text or assets; copy/don't-copy tags gate what is applied. Sites whose
+  WAF blocks every server fetch (e.g. starbucks.in, HTTP 403) no longer
+  dead-end: browser headers → www/non-www twin → latest Wayback snapshot
+  (`source:"archive"`) → brand colours from the logo palette
+  (`source:"brand"`, labelled partial) → a specific blocked error with an
+  "Add screenshot instead" route. Build `20261223-refarch-v55`.
+- Preview diversity (v55): each debrief/redesign rotates one of eight
+  architectures (editorial masthead + list rows, dark full-bleed + bands,
+  side-rail nav, poster type + index list, floating pill nav +
+  alternating rows, coloured catalogue header + dense list, split hero +
+  zigzag, bottom nav + horizontal rail) and sends its id to
+  `api/preview.js`, which makes that nav/hero/product presentation
+  mandatory and bans the old defaults — no rolling strap/marquee unless
+  the brief/reference asks, no plain white nav bar, no uniform
+  product-box grid unless asked, never the three together. The chosen
+  architecture is named in the preview meta line.
 
 ## AI analysis (Adaption Labs)
 The model is hosted by Adaption; nothing to download/host/run yourself.

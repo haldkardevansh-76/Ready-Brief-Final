@@ -18,9 +18,17 @@ var ARCHETYPES = {
                       fields:["services list","case studies","team members","lead / enquiry form","client logos"]}
 };
 var VARIANTS = ["Minimal","Bold","Editorial","Playful","Corporate","Dark"];
-var LAYOUT_COMPS = ["Split hero + grid","Centred hero + rail","Catalogue rail",
-  "Editorial columns","Full-bleed hero + strip","List rows"];
-var LAYOUT_COMP_IDS = ["split","centred-rail","catalogue","editorial","fullbleed","list"];
+/* Preview architectures (v55): each run rotates to the NEXT structure —
+   nav style, hero and product presentation all change together, so two
+   previews in a row never share the strap + white-nav + product-grid
+   skeleton. The id travels to /api/preview, which holds the full
+   direction for each architecture and bans the default combo. */
+var LAYOUT_COMPS = ["Editorial masthead + list rows","Dark full-bleed + bands",
+  "Side-rail nav + stacked sections","Poster type + index list",
+  "Floating pill nav + alternating rows","Coloured header + dense list",
+  "Split hero + zigzag","Bottom nav + horizontal rail"];
+var LAYOUT_COMP_IDS = ["editorial","dark-immersive","side-rail","poster",
+  "boutique","catalogue","split","bottom-nav"];
 var LAYOUT_STORE_KEY = "briefready-last-layout";
 function layoutCompName(i){ return LAYOUT_COMPS[((i % LAYOUT_COMPS.length) + LAYOUT_COMPS.length) % LAYOUT_COMPS.length]; }
 function storedLayoutComp(){
@@ -1541,7 +1549,9 @@ function renderPreviewPopup(){
     p.status === "loading"
       ? "Attempt " + (p.attempt || 1) + " of 3 · " + previewElapsedText()
       : p.status === "ready"
-        ? ("Fresh every debrief" + (cost ? " · preview cost " + cost : "") +
+        ? ("Fresh every debrief" +
+           (p.meta && p.meta.architecture ? " · " + p.meta.architecture : "") +
+           (cost ? " · preview cost " + cost : "") +
            (p.meta && p.meta.model ? " · " + p.meta.model : ""))
         : "No saved template was substituted";
   if (typeof syncHandoffBtn === "function") syncHandoffBtn();
@@ -1831,7 +1841,8 @@ function previewBriefPayload(prepared){
         o.fetchedStyle = {colors:r.profile.colors, fonts:r.profile.fonts,
           patterns:r.profile.patterns, layoutHints:r.profile.layoutHints,
           headlineWeight:r.profile.headlineWeight,
-          headlineScale:r.profile.headlineScale};
+          headlineScale:r.profile.headlineScale,
+          source:r.profile.source || "live"};
       if (r.imageStyleApplied) o.imageStyleApplied = true;
       if (r.colors && r.colors.length) o.imageColours = r.colors;
       refsPayload.push(o);
@@ -1839,8 +1850,23 @@ function previewBriefPayload(prepared){
   }catch(e){ /* references are inspiration only; brief still designs */ }
   var av = (typeof currentArchVar === "function")
     ? currentArchVar() : {arch:state.detectedArch, variant:state.detectedVar};
+  /* This run's preview architecture (rotates every debrief/redesign):
+     sent explicitly so the designer builds THIS structure — nav style,
+     hero and product presentation — instead of defaulting to a rolling
+     strap + white nav bar + product-box grid every time. */
+  var compIdx = ((state.layoutComp || 0) % LAYOUT_COMPS.length +
+    LAYOUT_COMPS.length) % LAYOUT_COMPS.length;
+  var architecture = {index:compIdx, id:LAYOUT_COMP_IDS[compIdx],
+    name:layoutCompName(compIdx), variant:av.variant};
+  var marqueeAsked = promptWantsRolling(state.briefText || "") ||
+    refsPayload.some(function(r){
+      return (r.tags || []).indexOf("rolling-text") !== -1 ||
+        (r.fetchedStyle && (r.fetchedStyle.patterns || []).indexOf("rolling-text") !== -1);
+    });
   return {
     originalBrief: state.briefText,
+    architecture: architecture,
+    marqueeAsked: marqueeAsked,
     namedColours: namedColours,
     namedColourNames: namedColours.map(function(c){ return c.name; }),
     logoProvided: logoProvided,
@@ -1905,9 +1931,18 @@ function previewBriefPayload(prepared){
     instructionNote: "Design fresh from confirmed facts only; dashed " +
       "placeholders for anything unclear or missing; rejected features " +
       "must not appear; reference styles are inspiration, never a copy. " +
+      "ARCHITECTURE THIS RUN: " + architecture.name + " (" + architecture.id +
+      ") — build that nav/hero/product-presentation structure, not a " +
+      "generic template. BANNED DEFAULTS: " +
+      (marqueeAsked
+        ? "a rolling strap/marquee only because the brief/reference asked for it; "
+        : "NO rolling strap/marquee (the brief never asked for one); ") +
+      "no plain white top nav bar as a default; no uniform product-box " +
+      "grid unless the brief or a reference screenshot asks for a grid; " +
+      "never the strap + white-nav + grid combo together. " +
       (namedColours.length
         ? "EVERY named colour must visibly appear with a real role " +
-          "(marquee, hero, section bands, card/block borders, buttons): " +
+          "(nav band, hero, section bands, card/block borders, buttons): " +
           namedColours.map(function(c){ return c.name; }).join(", ") +
           " — check each one off before finishing; a colour used only " +
           "in a hairline, or missing entirely, is a failure. "
@@ -1943,7 +1978,13 @@ function requestAiPreview(opts){
   p.html = ""; p.meta = null; p.savedToBriefs = false;
   if (opts.runNo) p.runNo = opts.runNo;
   else if (!p.runNo) p.runNo = state.layoutRun || state.runCount || 1;
-  if (opts.redesign) p.redesigns = (p.redesigns || 0) + 1;
+  if (opts.redesign){
+    p.redesigns = (p.redesigns || 0) + 1;
+    /* Redesign = next architecture, not the same skeleton recoloured. */
+    state.layoutComp = ((state.layoutComp || 0) + 1) % LAYOUT_COMPS.length;
+    state.lastLayoutComp = state.layoutComp;
+    persistLayoutComp(state.layoutComp, state.runCount || 0);
+  }
   if (opts.auto) p.redesigns = 0;
   state.previewStale = false;
   renderGhost();
@@ -4056,7 +4097,12 @@ function normalizeRefProfile(data){
     headlineScale: headlineScale, headlineWeight: headlineWeight,
     headlineSpacing: String(head.letterSpacing || p.headlineSpacing || "").trim(),
     headlineTransform: String(head.textTransform || p.headlineTransform || "").trim().toLowerCase(),
-    layoutHints: layoutHints, patterns: patterns
+    layoutHints: layoutHints, patterns: patterns,
+    /* Where the profile really came from: "live" fetch, Wayback
+       "archive" snapshot (site blocks servers), or "brand" colours
+       only from the logo — the card labels each honestly. */
+    source: String(p.source || data.source || "live"),
+    archivedAt: String(p.archivedAt || "")
   };
 }
 function genericFontStack(name){
@@ -4192,7 +4238,9 @@ function fetchRefStyle(r, intentAll){
   var seq = (r.fetchSeq = (r.fetchSeq || 0) + 1);
   renderRefs();
   var ctrl = ("AbortController" in window) ? new AbortController() : null;
-  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 25000) : null;
+  /* 45s: a blocked site now walks direct → www-twin → archive → brand
+     colours server-side before answering; don't cut that chain off. */
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 45000) : null;
   fetch("/api/reference", {
     method:"POST", cache:"no-store",
     headers:{"Content-Type":"application/json", "Accept":"application/json"},
@@ -4207,6 +4255,8 @@ function fetchRefStyle(r, intentAll){
         var serverMsg = data && data.error ? String(data.error) : "";
         var err = new Error(serverMsg || ("style lookup failed (" + res.status + ")"));
         err.serverMsg = serverMsg; err.status = res.status;
+        err.code = data && data.code ? String(data.code) : "";
+        err.detail = data && data.detail ? String(data.detail) : "";
         throw err;
       }
       return data;
@@ -4224,19 +4274,33 @@ function fetchRefStyle(r, intentAll){
     if (profile.description) r.desc = profile.description;
     state.approved = false;
     renderRefs(); renderGhost(); renderPreview(false); updateScore(); refreshCorrected();
-    toast("Reference style imported — AI recreates it generically in the preview design" +
-      (profile.patterns.length ? ": " + profile.patterns.map(patternLabel).join(", ") : "") + ".");
+    toast(profile.source === "brand"
+      ? "Brand colours imported from that site’s logo — it blocks full " +
+        "style fetches. Add a screenshot for its layout/type."
+      : profile.source === "archive"
+        ? "Reference style imported from an archived snapshot" +
+          (profile.archivedAt ? " (" + profile.archivedAt + ")" : "") +
+          " — that site blocks direct server fetches."
+        : "Reference style imported — AI recreates it generically in the preview design" +
+          (profile.patterns.length ? ": " + profile.patterns.map(patternLabel).join(", ") : "") + ".");
   }).catch(function(err){
     if (timer) clearTimeout(timer);
     if (seq !== r.fetchSeq || refs.indexOf(r) === -1) return;
     r.styleStatus = "error";
-    r.styleError = (err && err.serverMsg)
-      ? "That site’s style couldn’t be fetched: " + err.serverMsg
-      : (err && err.name === "AbortError")
-        ? "Fetching that site’s style took too long — no style was imported. Try again."
-        : "That site’s style couldn’t be fetched" +
-          (err && err.message ? " (" + err.message + ")" : "") +
-          ". No style was imported and nothing was faked — try again, or attach a screenshot instead.";
+    r.styleErrorCode = (err && err.code) || "";
+    /* Specific reason, not "could not fetch": a WAF-blocked site (e.g.
+       starbucks.in, HTTP 403 to every server) will never heal on retry,
+       so say that and point at the screenshot route that always works. */
+    r.styleError = (err && err.code === "blocked")
+      ? (err.serverMsg || "That site blocked the server fetch") + ". " +
+        (err.detail || "Add a screenshot of the site instead — its colours/style get read from that.")
+      : (err && err.serverMsg)
+        ? err.serverMsg + (err.detail ? ". " + err.detail : "")
+        : (err && err.name === "AbortError")
+          ? "Fetching that site’s style took too long — no style was imported. Try again, or add a screenshot instead."
+          : "That site’s style couldn’t be fetched" +
+            (err && err.message ? " (" + err.message + ")" : "") +
+            ". No style was imported and nothing was faked — try again, or attach a screenshot instead.";
     if (r.profile) r.styleError += " Your previously imported style is still applied.";
     renderRefs();
     toast("Reference style not imported — see the reference card.");
@@ -4373,7 +4437,16 @@ function refStyleCardHTML(r, i){
     status = '<p class="ref-style-status err" aria-live="polite"><b>Style not imported.</b> ' +
       esc(r.styleError || "That style couldn’t be fetched.") + '</p>';
   } else if (p){
-    status = '<p class="ref-style-status ok"><b>Style imported ✓</b>' +
+    status = '<p class="ref-style-status ok"><b>' +
+      (p.source === "brand" ? "Brand colours imported ✓"
+        : p.source === "archive" ? "Style imported ✓ · archived snapshot" +
+            (p.archivedAt ? " " + esc(p.archivedAt) : "")
+        : "Style imported ✓") + '</b>' +
+      (p.source === "brand"
+        ? ' · that site blocks full style fetches — add a screenshot for layout/type'
+        : p.source === "archive"
+          ? ' · that site blocks direct server fetches'
+          : '') +
       (r.styleApplied ? '' : ' · removed') + '</p>';
   } else {
     status = '<p class="ref-style-status">Style not fetched.</p>';
@@ -4412,6 +4485,8 @@ function refStyleCardHTML(r, i){
         : p ? "Re-fetch style" : "Fetch style →") + '</button>' +
     (p ? '<button type="button" data-toggle-style="' + i + '">' +
         (r.styleApplied ? "Remove style" : "Apply style") + '</button>' : '') +
+    (r.styleStatus === "error" || (p && p.source === "brand")
+      ? '<button type="button" data-add-screenshot="' + i + '">Add screenshot instead</button>' : '') +
     '<button type="button" data-del="' + i + '">Remove</button></div>';
   return '<div class="ref-style">' + status + facts + buttons + '</div>';
 }
@@ -4444,8 +4519,9 @@ function renderRefs(){
       ? '<img class="ref-og" src="' + esc(r.profile.ogImage) + '" alt="Preview image from ' +
         esc(r.host) + '" loading="lazy" referrerpolicy="no-referrer">'
       : '';
-    return '<li>' + og + '<div style="flex:1"><b>' + esc(r.title) + '</b>' +
-      '<a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.host) + '</a>' +
+    return '<li>' + og + '<div style="flex:1"><b>' + esc(r.title) + '</b> ' +
+      '<span class="sub">·</span> <a href="' + esc(r.url) +
+      '" target="_blank" rel="noopener noreferrer">' + esc(r.host) + '</a>' +
       refTagsHTML(r, i) + refStyleCardHTML(r, i) + '</div></li>';
   }).join("") || '<li class="empty">No references yet.</li>';
   Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function(b){
@@ -4468,6 +4544,15 @@ function renderRefs(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-fetch-style]"), function(b){
     b.addEventListener("click", function(){
       fetchRefStyle(refs[Number(b.dataset.fetchStyle)], true);
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-add-screenshot]"), function(b){
+    b.addEventListener("click", function(){
+      var dzEl = $("dropZone");
+      if (dzEl) dzEl.scrollIntoView({behavior:"smooth", block:"center"});
+      toast("Drop or choose a screenshot of that site — its colours/style get read from it, tags still apply.");
+      var fi = $("fileInput");
+      if (fi) fi.click();
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-toggle-style]"), function(b){
@@ -5222,7 +5307,9 @@ function layoutPool(text){
 }
 /* Pick this run's layout. The STYLE may follow a manual pin or the AI's
    suggestion, but the COMPOSITION (preview architecture) is ours alone:
-   it advances to the next of six structures on every successful debrief,
+   it advances to the next of eight architectures on every successful debrief
+   (and on every Redesign click), and the architecture id is sent to
+   /api/preview so the AI designer actually builds that structure,
    whatever the AI suggested and however similar the prompt is, so two
    shopping briefs in a row never share a skeleton. The last composition
    is remembered (memory + localStorage) so even a reload cannot repeat
