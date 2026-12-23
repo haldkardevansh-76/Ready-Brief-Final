@@ -7094,7 +7094,7 @@ document.addEventListener("keydown", function(e){
          Only background clicks/keys merely skip the animation. */
       leaving = true;
       entered = true;
-      try{ localStorage.setItem("briefready-intro-seen","1"); }catch(e){}
+      /* No intro-seen flag: the cover shows first on every load (v60). */
       markReady(true);
       clearTimeout(readyTimer);
       setAppInert(false);

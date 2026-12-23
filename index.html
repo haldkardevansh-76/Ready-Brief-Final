@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261223-startfix-v59">
-<!-- Export cache-busting: reference style.css?v=20261223-startfix-v59 and script.js?v=20261223-startfix-v59 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261223-coverfirst-v60">
+<!-- Export cache-busting: reference style.css?v=20261223-coverfirst-v60 and script.js?v=20261223-coverfirst-v60 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
@@ -42,13 +42,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223-startfix-v59">
+<link rel="stylesheet" href="style.css?v=20261223-coverfirst-v60">
 <noscript></noscript>
 </head>
 <body class="intro-open">
-<!-- Opening screen: shown on first visit; returning users (seen flag set
-     by an explicit Start click) skip straight to the scanner, logo brings
-     it back. Only an explicit
+<!-- Opening screen (the cover): shown first on every load, for every
+     visitor — no storage flag skips it, so the page never opens on the
+     nav / rolling note strip. Only an explicit
      click/tap on the Start button (or Enter/Space while that button itself
      is focused) enters the scanner. A click or key during the animation
      only skips to the settled intro; stray Enter/Space/clicks never enter.
@@ -83,29 +83,16 @@
     <span>clarity /100 · build gate 70</span>
   </div>
 </section>
-<script>
-/* Returning users skip the intro (v57): the flag is set only after an
-   explicit Start click. First visit has no flag and sees the full intro;
-   the logo still brings the intro back any time. */
-(function(){
-  try{
-    if (localStorage.getItem("briefready-intro-seen") === "1"){
-      var intro = document.getElementById("intro");
-      if (intro){
-        intro.style.setProperty("display","none","important");
-        intro.style.setProperty("visibility","hidden","important");
-        intro.style.setProperty("pointer-events","none","important");
-        intro.setAttribute("aria-hidden","true");
-      }
-      document.body.classList.remove("intro-open");
-      document.body.classList.add("app-entered");
-      window.__BRIEFREADY_INTRO_SKIPPED__ = "returning-user";
-    }
-  }catch(e){ /* storage blocked: intro shows as before */ }
-})();
-</script>
+<!-- Cover-first (v60): the intro above is the first thing on every load.
+     The old returning-user skip (v57) hid it and opened straight on the
+     nav + rolling note strip; removed at the owner's request. Nothing
+     here may hide the cover before an explicit Start click. -->
 
-<header class="nav" id="top">
+<!-- #top lives on this plain anchor, NOT on the sticky header: a sticky
+     target is always "already at the top" of the viewport, so href="#top"
+     never scrolled (the dead Back to top bug). -->
+<div id="top" aria-hidden="true"></div>
+<header class="nav">
   <div class="nav-in">
     <button type="button" class="logo" id="logoBtn" aria-label="BriefReady — back to the intro screen"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lmGradB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6e24e9"/><stop offset=".55" stop-color="#ce35ab"/><stop offset="1" stop-color="#fa516d"/></linearGradient></defs><rect class="lm-tile" width="64" height="64" rx="14" style="fill:url(#lmGradB)"/><path class="lm-b" d="M20 15v34M20 15h11a8.5 8.5 0 0 1 0 17H20m0 0h12.5a8.5 8.5 0 0 1 0 17H20"/><circle class="lm-dot" cx="49.5" cy="15" r="5"/></svg>BriefReady</button>
     <nav aria-label="Sections">
@@ -368,7 +355,7 @@
 
   <footer>
     <span class="big">Vague in. Clear out.</span>
-    <nav class="footer-links" aria-label="Footer"><a href="#top">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">What's next</a></nav>
+    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">What's next</a></nav>
     <ul class="shortcuts">
       <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> debrief with AI</li>
       <li><kbd>/</kbd> sample requests</li>
@@ -415,7 +402,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261223-startfix-v59. It is independent of the
+     script.js?v=20261223-coverfirst-v60. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -424,7 +411,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261223-startfix-v59";
+  var BUILD = "20261223-coverfirst-v60";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){
@@ -631,11 +618,10 @@
     unlockAppOnly("intro-markup-missing", false);
     return;
   }
-  /* Only re-assert the intro when it is actually the front page. A
-     returning user (intro-seen flag) has already had it hidden and
-     intro-open removed by the skip script above; resurrecting it here
-     left a visible intro whose Start button did nothing, because the
-     app already counted as entered. */
+  /* Only re-assert the intro while it is still the front page
+     (intro-open on body). Once the user has entered, never resurrect
+     it from the watchdog — a visible intro over an entered app is the
+     stuck state the v59 fix removed. */
   if (document.body.classList.contains("intro-open")) showIntro();
   /* Watchdog: repair-only. It may re-assert intro visibility and, as a
      last resort, unlock the app's inert state — it never hides, removes
@@ -648,6 +634,25 @@
 })();
 </script>
 
-<script src="script.js?v=20261223-startfix-v59"></script>
+<script>
+/* Back to top (footer): one explicit native scroll. No wheel/touch
+   hijack, no animation loop — the browser does the glide (instant
+   under prefers-reduced-motion). href="#top" stays as the no-JS
+   fallback, and #top now sits on a non-sticky anchor so that works
+   too. */
+(function(){
+  var link = document.getElementById("backToTop");
+  if (!link) return;
+  link.addEventListener("click", function(e){
+    e.preventDefault();
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, left: 0, behavior: reduced ? "auto" : "smooth" });
+    if (window.history && history.replaceState){
+      try { history.replaceState(null, "", "#top"); } catch (err) { /* hash is cosmetic */ }
+    }
+  });
+})();
+</script>
+<script src="script.js?v=20261223-coverfirst-v60"></script>
 </body>
 </html>

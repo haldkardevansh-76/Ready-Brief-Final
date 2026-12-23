@@ -2296,6 +2296,14 @@ ul.items li.empty{padding:12px 2px}
 .sub,.hint-line,.drag-tip,.score-formula,#charCount,#debriefHint,#aiStatus,
 .saved-note,.saved-meta,.ref-count,.tool-label,.gate-row .glabel,.quote,
 #themePrefNote,.attach-count{font-weight:500}
+/* Theme status word beside the System dropdown ("dark"/"light"): same
+   type as the nav links — Space Grotesk 600 at nav size — so it reads as
+   part of the bar, not a footnote. Parent .theme is flex-centred, so it
+   sits on the nav baseline beside the select. */
+#themePrefNote{font-family:"Space Grotesk",sans-serif;font-size:.9rem;
+  font-weight:600;letter-spacing:.02em;line-height:1;color:var(--ink);
+  display:inline-block}
+#themePrefNote::first-letter{text-transform:uppercase}
 ul.items li.done{opacity:.8}
 button:disabled{opacity:.55}
 .handle{opacity:.65}
