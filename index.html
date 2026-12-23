@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="briefready-build" content="20261223-tickall-v54">
+<!-- Export cache-busting: reference style.css?v=20261223-tickall-v54 and script.js?v=20261223-tickall-v54 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
+<meta name="theme-color" content="#6e24e9">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem("briefready-theme");
+    if (t === "light" || t === "dark" || t === "system"){
+      document.documentElement.setAttribute("data-theme", t);
+      /* Declare the scheme actually showing. "only light" is the documented
+         opt-out from browser Auto Dark Theme: without it, a dark-mode
+         browser force-darkens the page background under light-theme text
+         (near-black body, dark navy text). System declares both. */
+      var scheme = t === "light" ? "only light" : t === "dark" ? "only dark" : "light dark";
+      document.documentElement.style.colorScheme = scheme;
+      var meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.setAttribute("content", scheme);
+    }
+  }catch(e){}
+})();
+</script>
+<title>BriefReady — Vague in. Clear out.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261223-tick-suggest-v54">
+<noscript></noscript>
+</head>
+<body class="intro-open">
+<!-- Opening screen: shown on every fresh load/reload. Only an explicit
+     click/tap on the Start button (or Enter/Space while that button itself
+     is focused) enters the scanner. A click or key during the animation
+     only skips to the settled intro; stray Enter/Space/clicks never enter.
+     No storage flag skips it. Reduced motion shows the end state. -->
+<section class="intro" id="intro" aria-label="BriefReady introduction" style="position:fixed!important;inset:0!important;z-index:9999!important;display:flex!important;flex-direction:column!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;background:var(--bg,#ffffff)!important;color:var(--ink,#0f172a);overflow:auto">
+  <div class="intro-frame" aria-hidden="true"></div>
+  <div class="intro-top" style="flex:none;display:flex;align-items:center;gap:18px;width:100%;max-width:1180px;margin:0 auto;box-sizing:border-box;padding:44px clamp(20px,5vw,48px) 0">
+    <span class="intro-wordmark"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lmGradA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6e24e9"/><stop offset=".55" stop-color="#ce35ab"/><stop offset="1" stop-color="#fa516d"/></linearGradient></defs><rect class="lm-tile" width="64" height="64" rx="14" style="fill:url(#lmGradA)"/><path class="lm-b" d="M20 15v34M20 15h11a8.5 8.5 0 0 1 0 17H20m0 0h12.5a8.5 8.5 0 0 1 0 17H20"/><circle class="lm-dot" cx="49.5" cy="15" r="5"/></svg>BriefReady</span>
+    <span class="intro-tag">Paste · Check · Ask · Approve</span>
+  </div>
+  <div class="intro-main" style="flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:1180px;margin:0 auto;box-sizing:border-box;padding:24px clamp(20px,5vw,48px)">
+    <p class="intro-eyebrow"><b>01</b>&ensp;—&ensp;The client-brief checker</p>
+    <h1 class="intro-title" style="font-size:clamp(2.7rem,10vw,7.6rem);line-height:1.02;margin:0">
+      <span class="mask line-1" style="display:block"><span style="display:block">Vague in.</span></span>
+      <span class="mask line-2" style="display:block"><span style="display:block"><span class="hl">Clear</span> out<span class="dot-pink">.</span></span></span>
+    </h1>
+    <div class="intro-rule" aria-hidden="true"></div>
+    <ul class="intro-labels" aria-label="Every brief is sorted into confirmed, unclear and missing">
+      <li><i class="d-c" aria-hidden="true"></i>Confirmed</li>
+      <li><i class="d-u" aria-hidden="true"></i>Unclear</li>
+      <li><i class="d-m" aria-hidden="true"></i>Missing</li>
+    </ul>
+    <p class="intro-sub">Paste a messy client message and see exactly what they said,
+      what they only hinted at, and what nobody has asked yet — with receipts, never assumptions.</p>
+    <div class="intro-cta-row">
+      <button type="button" id="startBtn" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;align-items:center;justify-content:center;gap:14px;min-height:56px;padding:1rem 2.1rem;border-radius:999px;cursor:pointer;background:linear-gradient(92deg,#6e24e9,#ce35ab 55%,#fa516d);color:#ffffff;border:0;box-shadow:0 14px 34px rgba(206,53,171,.35);font-size:1.06rem;font-weight:550">Start analysing the prompts <span class="arr" aria-hidden="true">→</span></button>
+      <span class="intro-skip" aria-hidden="true">click or press any key to skip the animation</span>
+    </div>
+  </div>
+  <div class="intro-bottom" style="flex:none;display:flex;flex-wrap:wrap;gap:8px 26px;justify-content:space-between;width:100%;max-width:1180px;margin:0 auto;box-sizing:border-box;padding:0 clamp(20px,5vw,48px) 44px">
+    <span>Team ROCKET</span>
+    <span>clarity /100 · build gate 70</span>
+  </div>
+</section>
+
+<header class="nav" id="top">
+  <div class="nav-in">
+    <button type="button" class="logo" id="logoBtn" aria-label="BriefReady — back to the intro screen"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lmGradB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6e24e9"/><stop offset=".55" stop-color="#ce35ab"/><stop offset="1" stop-color="#fa516d"/></linearGradient></defs><rect class="lm-tile" width="64" height="64" rx="14" style="fill:url(#lmGradB)"/><path class="lm-b" d="M20 15v34M20 15h11a8.5 8.5 0 0 1 0 17H20m0 0h12.5a8.5 8.5 0 0 1 0 17H20"/><circle class="lm-dot" cx="49.5" cy="15" r="5"/></svg>BriefReady</button>
+    <nav aria-label="Sections">
+      <a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#ask">Ask</a><a href="#prompt">Prompt</a><a href="#saved">Saved</a><a href="#next">What's next</a>
+    </nav>
+    <div class="theme">
+      <span id="themePrefNote" aria-live="polite"></span>
+      <select id="themeSel" aria-label="Theme preference">
+        <option value="system" selected>◐ System</option>
+        <option value="light">○ Light</option>
+        <option value="dark">● Dark</option>
+      </select>
+    </div>
+  </div>
+</header>
+<div class="ticker" aria-hidden="true"><div class="ticker-track">
+<span>Confirmed</span><i>✦</i><span>Unclear</span><i>✦</i><span>Missing</span><i>✦</i><span>Clarity /100</span><i>✦</i><span>Build gate 70</span><i>✦</i><span>Never assume</span><i>✦</i><span>Ask first</span><i>✦</i><span>Preview from confirmed only</span><i>✦</i>
+<span>Confirmed</span><i>✦</i><span>Unclear</span><i>✦</i><span>Missing</span><i>✦</i><span>Clarity /100</span><i>✦</i><span>Build gate 70</span><i>✦</i><span>Never assume</span><i>✦</i><span>Ask first</span><i>✦</i><span>Preview from confirmed only</span><i>✦</i>
+</div></div>
+
+
+<main class="wrap">
+  <!-- 01 · DEBRIEF TOOL: every input at the top -->
+  <section class="hero" id="scan" aria-labelledby="h-hero">
+    <div class="hero-head">
+      <div>
+        <p class="hero-eyebrow">01 · Debrief</p>
+        <h1 id="h-hero">Vague in. <span class="hl">Clear</span> out<span class="dot-pink">.</span></h1>
+      </div>
+      <p class="lede">Paste a client message. Get <b class="c-pos">confirmed</b> /
+        <b class="c-warn">unclear</b> / <b class="c-err">missing</b> + a preview.</p>
+    </div>
+
+    <div class="scanner">
+      <div class="tool-main">
+        <div class="client-said">
+          <label for="brief">The client said…</label>
+        </div>
+        <div class="bubble">
+          <textarea id="brief" autocomplete="off" placeholder="“Need a modern cyan coffee site ASAP, menu and prices, for our cafe…”"></textarea>
+        </div>
+        <div class="scan-row">
+          <button class="primary" id="analyzeBtn" disabled>Debrief with AI →</button>
+          <button id="clearBtn" type="button">Clear</button>
+          <span class="spacer"></span>
+          <span id="charCount">0 characters</span>
+        </div>
+        <p id="debriefHint" aria-live="polite">Paste a message to enable Debrief.</p>
+        <div class="attach-box" id="attachDrop">
+          <div class="attach-row">
+            <button type="button" id="attachBtn">Attach logo / product images</button>
+            <input type="file" id="productInput" accept="image/*" multiple hidden>
+            <span class="attach-count" id="attachCount">0 of 3</span>
+            <span class="sub" id="attachNote">drop here · tap Logo/Product to set role</span>
+            <button type="button" id="attachRemove" hidden>Remove all</button>
+          </div>
+          <ul class="attach-thumbs" id="attachThumbs" aria-label="Attached logo and product images"></ul>
+        </div>
+        <p id="aiStatus" aria-live="polite">Fresh AI reading + preview every Debrief.</p>
+        <div class="gate" aria-live="polite">
+          <div class="gate-head"><h3>Signal check</h3><p id="gateMsg">Waiting for a message.</p></div>
+          <div id="gateRows"></div>
+        </div>
+      </div>
+
+      <div class="tool-side">
+        <div class="tool-block" id="samplesTop">
+          <p class="tool-label"><b>Samples</b></p>
+          <ul class="sample-list" id="demoList"></ul>
+        </div>
+        <div class="tool-block" id="refsTop">
+          <p class="tool-label"><b>Reference sites</b> · <span class="ref-count" id="refCount">screenshots 0 of 4 · links 0 of 4</span></p>
+          <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="Drop up to 4 reference screenshots or links here, or press Enter to choose files">
+            <span class="plus" aria-hidden="true">＋</span><b>Drop reference screenshots (up to 4)</b>
+            <span>tap to choose · paste Ctrl/⌘+V · inspiration only</span>
+            <input type="file" id="fileInput" accept="image/*" multiple hidden>
+          </div>
+          <div class="link-row">
+            <input type="url" id="linkInput" placeholder="Paste a reference site URL (up to 4 links)…" aria-label="Reference URL">
+            <button id="addLinkBtn" type="button" disabled>Add link</button>
+          </div>
+          <p class="link-msg" id="linkMsg" aria-live="polite"></p>
+          <ul class="refs" id="refList"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 · VERDICT -->
+  <section class="block" id="verdict" aria-labelledby="h-analysis">
+    <div id="analysisOut">
+      <div class="block-head">
+        <div>
+          <h2 id="h-analysis" data-num="02">The verdict</h2>
+          <p class="hint-line">Drag cards between piles by their ⠿ handle (or long-press a card). Tick them off as the client answers — or Tick all when every point is done.</p>
+        </div>
+        <div class="score-wrap">
+          <div class="ring" role="img" aria-label="Clarity score dial">
+            <svg width="104" height="104" viewBox="0 0 104 104">
+              <circle class="track" cx="52" cy="52" r="44" fill="none" stroke-width="9"/>
+              <circle class="arc" id="scoreRing" cx="52" cy="52" r="44" fill="none" stroke-width="9"
+                stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5" style="opacity:0"/>
+            </svg>
+            <span id="scoreNum"><span id="scoreVal">–</span><span class="score-of">/100</span></span>
+          </div>
+          <div class="score-meta">
+            <span id="scoreLabel">clarity — not scored yet</span>
+            <div class="score-track" role="progressbar" aria-label="Clarity score out of 100, build gate at 70" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="scoreBar">
+              <div id="scoreFill"></div>
+            </div>
+            <span id="clarityDelta" class="clarity-delta" aria-live="polite" hidden></span>
+            <p class="score-formula">Clarity blends confirmed facts, answered essentials and clean language. Build gate: 70/100.</p>
+          </div>
+        </div>
+      </div>
+      <div class="detect">
+        <label>Site type
+          <select id="archSel" disabled><option value="">Auto-detect</option></select>
+        </label>
+        <label>Style
+          <select id="varSel" disabled><option value="">Auto-select</option></select>
+        </label>
+        <span id="detectNote" aria-live="polite">Debrief a brief first — then you can adjust the site type and style here.</span>
+      </div>
+      <div class="xray" id="xray" aria-labelledby="h-xray">
+        <div class="xray-head">
+          <h3 id="h-xray">X-ray — every word</h3>
+          <div class="xray-legend" aria-label="X-ray legend">
+            <span class="lg-v">vague</span><span class="lg-a">abusive</span>
+            <span class="lg-t">typo?</span><span class="lg-c">confirmed</span>
+          </div>
+        </div>
+        <p id="xrayText">Debrief a brief and the client's exact words land here — flagged, never rewritten.</p>
+        <p id="xrayWhy" aria-live="polite">Tap a flagged word to see why it was flagged.</p>
+      </div>
+      <div class="criteria" id="criteriaBox" aria-labelledby="h-criteria">
+        <div class="criteria-head"><h3 id="h-criteria">Is this a valid prompt?</h3><span id="criteriaSummary">Debrief a brief — each criterion is checked against the client's own words.</span></div>
+        <div class="criteria-grid" id="criteriaGrid"></div>
+      </div>
+      <div class="focusbox" id="focusBox" aria-labelledby="h-focus">
+        <div class="focus-head"><h3 id="h-focus">Focus points</h3><span>What the client wants front &amp; centre — this drives the preview.</span></div>
+        <div id="focusList"><p class="focus-empty">Debrief a brief — its main points of interest land here, with evidence.</p></div>
+      </div>
+      <div class="tick-bar">
+        <button id="tickAllBtn" type="button" disabled>Tick all ✓</button>
+        <span id="tickAllNote" aria-live="polite">Debrief a brief — then tick every verdict point at once.</span>
+      </div>
+      <div id="cats"></div>
+      <p class="drag-tip">⠿ drag handle / long-press card to reclassify or reorder · focus ⠿ + arrow keys moves too · Esc cancels a drag · ✎ edits any item · clarity updates live</p>
+      <div class="ask" id="ask" aria-labelledby="h-ask">
+        <div class="ask-head">
+          <h3 id="h-ask">Ask, answer, approve</h3>
+        </div>
+        <p class="sub">Must ask first, then Should ask. Type the client's answer — that enables <b>Rescan verdict</b> below: AI re-reads the original prompt plus your answers and re-scores clarity, up or down. Copying just the questions is always allowed.</p>
+        <div class="row" style="margin:0 0 16px">
+          <button class="primary" id="copyQuestions" type="button" disabled>Copy questions for the client</button>
+          <span id="qCopyNote" aria-live="polite"></span>
+        </div>
+        <div class="q-grid" id="questionList"></div>
+        <div id="answeredList"></div>
+        <div class="rescan-bar">
+          <button id="rescanBtn" type="button" disabled>Rescan verdict with answers ↻</button>
+          <span id="rescanNote" aria-live="polite">Debrief a brief first — then answering a question unlocks Rescan.</span>
+        </div>
+        <div class="approve-bar">
+          <button id="approveBtn" type="button" disabled>Client approves ✓</button>
+          <span id="approveNote" aria-live="polite">Debrief a brief first — approval opens at clarity 70/100.</span>
+        </div>
+        <div class="suggestions" id="suggestionsBox" hidden aria-labelledby="h-suggestions">
+          <h4 id="h-suggestions">Suggestions to strengthen this idea</h4>
+          <p class="sug-sub">Client approved ✓ — here are 5 ideas worth adding to the existing prompt. Tick the ones you like, then add them into the design blueprint and the handoff pack so whoever builds next includes them.</p>
+          <div id="suggestionList"></div>
+          <div class="row">
+            <button id="sugSelectAll" type="button">Select all</button>
+            <button id="sugAddBtn" type="button">Add ticked to blueprint &amp; handoff ✓</button>
+            <span id="sugNote" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 · PROMPT -->
+    <section class="block" id="prompt" aria-labelledby="h-corrected">
+      <div class="block-head">
+        <h2 id="h-corrected" data-num="03">The clean prompt</h2>
+      </div>
+      <div class="receipt">
+        <textarea id="corrected" readonly aria-readonly="true" placeholder="Debrief a brief and the corrected prompt prints here — confirmed facts only, open questions listed separately." aria-label="Corrected prompt"></textarea>
+        <div class="row">
+          <button class="primary" id="copyPlain" type="button">Copy text</button>
+          <button id="copyMd" type="button">Copy as Markdown</button>
+          <button id="handoffBtn" type="button" disabled title="Debrief a brief first — the handoff pack is built from the debrief">Download handoff pack ↓</button>
+          <span id="copyNote" aria-live="polite"></span>
+        </div>
+        <p id="handoffNote" aria-live="polite">Handoff pack unlocks after a debrief — it bundles the design blueprint, brief, corrected prompt, AI preview, structured JSON and a README into one ZIP.</p>
+        <div class="blueprint" aria-labelledby="h-blueprint">
+          <h3 id="h-blueprint">Design blueprint <span class="bp-file">DESIGN-BLUEPRINT.md</span></h3>
+          <p>The one file to design from — and the only file a vibe-coding tool needs: upload just DESIGN-BLUEPRINT.md and it builds the site from the master prompt inside. Summary, architecture, section order, palette, type, components, placeholders and asset checklist, built only from what the client confirmed. First inside the handoff pack, or grab it on its own.</p>
+          <div class="row">
+            <button id="blueprintPreviewBtn" type="button" disabled aria-expanded="false" aria-controls="blueprintPreview">Preview blueprint</button>
+            <button id="blueprintDownloadBtn" type="button" disabled>Download DESIGN-BLUEPRINT.md ↓</button>
+            <span id="blueprintNote" aria-live="polite">Unlocks after a debrief.</span>
+          </div>
+          <pre id="blueprintPreview" hidden tabindex="0" aria-label="Design blueprint preview"></pre>
+        </div>
+        <p id="exportGate" aria-live="polite">🔒 Locked for now — this draft can’t be edited or copied until clarity reaches 70/100 or the client approves. The questions above can be copied once they exist.</p>
+      </div>
+    </section>
+
+
+  <!-- 04 · SAVED BRIEFS: preview saved with each brief, this device only -->
+  <section class="block" id="saved" aria-labelledby="h-saved">
+    <div class="block-head">
+      <div>
+        <h2 id="h-saved" data-num="04">Saved briefs</h2>
+        <p class="hint-line">Every finished preview is saved here with its brief — prompt, clarity, date and the design itself. See preview reopens the saved design; Load prompt puts the brief back in the box.</p>
+      </div>
+    </div>
+    <div id="savedBriefsList" aria-live="polite"></div>
+    <p class="saved-note" id="savedBriefsNote">Saved on this device only — the last 10 briefs with their previews, kept in your browser. Nothing is uploaded; remove any entry and it is gone.</p>
+  </section>
+
+  <!-- 05 · WHAT'S NEXT (handoff pack shipped; 3rd feature changed) -->
+  <section class="block" id="next" aria-labelledby="h-next">
+    <div class="block-head">
+      <div>
+        <h2 id="h-next" data-num="05">What's next</h2>
+        <p class="coming-soon-tag"><strong>Features coming soon</strong></p>
+        <p class="hint-line">The one-click handoff pack is live now — DESIGN-BLUEPRINT.md inside it is the designer’s starting file. Download it from The clean prompt above. These three are next, in order.</p>
+      </div>
+    </div>
+    <ol class="next-list">
+      <li><span class="next-num">01</span><div>
+        <h3>Shareable client approval link</h3>
+        <p>One link the client opens to answer the Must-ask questions and approve the preview. <b>Clarity updates live</b>, and the final prompt unlocks only when the 70/100 gate clears.</p>
+      </div></li>
+      <li><span class="next-num">02</span><div>
+        <h3>WhatsApp &amp; voice-note intake</h3>
+        <p>Forward the messy voice note or chat thread, we transcribe it, same debrief. <b>Clients don't type briefs — they talk</b>, often in Hinglish.</p>
+      </div></li>
+      <li><span class="next-num">03</span><div>
+        <h3>Scope-creep guard</h3>
+        <p>A new change request lands mid-build? Paste it — BriefReady <b>diffs it against the approved brief</b>, flags what's genuinely new, and re-opens clarity before the extra work starts.</p>
+      </div></li>
+    </ol>
+  </section>
+
+  <footer>
+    <span class="big">Vague in. Clear out.</span>
+    <nav class="footer-links" aria-label="Footer"><a href="#top">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">What's next</a></nav>
+    <ul class="shortcuts">
+      <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> debrief with AI</li>
+      <li><kbd>/</kbd> sample requests</li>
+      <li><kbd>↑</kbd><kbd>↓</kbd> move through samples</li>
+      <li><kbd>Esc</kbd> cancel edit / clear</li>
+    </ul>
+    <span class="team">Team ROCKET — Bhaskar Gupta (leader) · Devansh Kumar Haldkar · Abhineet Bajpai · Swapnil Mishra</span>
+    <span class="stack">Fresh AI reading and preview every click. Attached images (up to 3 logo/product + 4 reference screenshots, plus 4 reference links) are shown to the AI and aren’t kept; references inspire, never copied wholesale. Your last 10 saved briefs — prompt, clarity, date and preview — are kept on this device only, in your browser (see Saved briefs above; remove any entry to delete it). Your theme choice and the last layout suggestion are remembered on this device too.</span>
+  </footer>
+</main>
+<div class="analysing" id="analysing" role="status" aria-live="polite" aria-hidden="true" tabindex="-1">
+  <p class="a-eyebrow">BriefReady · AI debrief</p>
+  <p class="a-title">Reading the client's <em>exact words</em>…</p>
+  <p class="a-step" id="analyseStep">Sending the prompt to AI for a fresh reading…</p>
+  <div class="a-dots" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
+  <div class="a-track" role="progressbar" aria-label="Analysing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="analyseBar"><div class="a-fill" id="analyseFill"></div></div>
+  <p class="a-pct"><span id="analysePct">0%</span><span id="analysePctSuffix"> · confirmed · unclear · missing</span></p>
+  <p class="a-note">Usually 20–60 seconds · fresh AI reading every click · brand-new preview design</p>
+  <button type="button" id="analyseCancelBtn" class="analyse-cancel">Cancel debrief</button>
+</div>
+<div class="preview-popup" id="previewPopup" role="status" aria-live="polite" hidden>
+  <button type="button" class="pp-close" id="previewPopupClose" aria-label="Dismiss preview popup">✕</button>
+  <p class="pp-eyebrow"><span class="pp-spinner" id="previewPopupSpinner" aria-hidden="true" hidden></span><span class="pp-dot" id="previewPopupDot" aria-hidden="true" hidden></span><span id="previewPopupEyebrow">AI preview</span></p>
+  <p class="pp-title" id="previewPopupTitle">Preview is being generated…</p>
+  <p class="pp-sub" id="previewPopupSub"></p>
+  <p class="pp-meta" id="previewPopupMeta" data-preview-elapsed></p>
+  <div class="pp-track" id="previewPopupTrack" aria-hidden="true" hidden><div class="pp-fill"></div></div>
+  <div class="pp-actions" id="previewPopupActions" hidden>
+    <button type="button" class="pp-see" id="seePreviewBtn" hidden>See preview ↗</button>
+    <button type="button" id="previewPopupRedesign" hidden>Redesign</button>
+    <button type="button" class="primary" id="previewPopupRetry" hidden>Retry preview</button>
+  </div>
+</div>
+<div class="new-entry-popup" id="newEntryPopup" role="alertdialog" aria-labelledby="newEntryTitle" aria-describedby="newEntrySub" hidden>
+  <button type="button" class="ne-close" id="newEntryClose" aria-label="Dismiss new entry popup">✕</button>
+  <p class="ne-eyebrow"><span class="ne-dot" aria-hidden="true"></span><span>New entry detected</span></p>
+  <p class="ne-title" id="newEntryTitle">New entry detected</p>
+  <p class="ne-sub" id="newEntrySub"></p>
+  <div class="ne-actions">
+    <button type="button" class="ne-go" id="newEntryAction">Debrief again ↻</button>
+    <button type="button" id="newEntryDismiss">Keep current verdict</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Intro failsafe: KEEP INLINE in the exported index.html, before
+     script.js?v=20261223-tickall-v54. It is independent of the
+     main script. HARD RULE: when intro + Start button markup exists, this
+     watchdog NEVER hides, removes or aria-hides the intro — it only repairs
+     its critical inline styles and, as a last resort, unlocks the app's
+     inert state while leaving the intro visible and clickable. The only
+     path that hides the intro is an explicit Start click. -->
+<script data-briefready-failsafe="keep-inline">
+(function(){
+  "use strict";
+  var BUILD = "20261223-tickall-v54";
+  window.__BRIEFREADY_BUILD__ = BUILD;
+  function byId(id){ return document.getElementById(id); }
+  function warn(msg, err){
+    if (window.console && console.warn) console.warn("[BriefReady] " + msg, err || "");
+  }
+  function setCritical(el, prop, value){
+    try { el.style.setProperty(prop, value, "important"); }
+    catch (e) { el.style[prop] = value; }
+  }
+  /* Repair, never remove: re-assert the intro's critical inline styles so
+     a stale/slow/missing style.css (or a false-positive visibility check)
+     can never make the front page disappear. */
+  function showIntro(){
+    var intro = byId("intro"), btn = byId("startBtn");
+    if (!intro || !btn) return false;
+    intro.removeAttribute("hidden");
+    intro.removeAttribute("aria-hidden");
+    intro.classList.remove("leaving");
+    setCritical(intro, "position", "fixed");
+    setCritical(intro, "inset", "0");
+    setCritical(intro, "z-index", "9999");
+    setCritical(intro, "display", "flex");
+    setCritical(intro, "flex-direction", "column");
+    setCritical(intro, "visibility", "visible");
+    setCritical(intro, "opacity", "1");
+    setCritical(intro, "pointer-events", "auto");
+    setCritical(intro, "background", "var(--bg,#faf6ef)");
+    btn.removeAttribute("hidden");
+    btn.removeAttribute("aria-hidden");
+    btn.disabled = false;
+    btn.removeAttribute("disabled");
+    if (btn.tabIndex < 0) btn.removeAttribute("tabindex");
+    setCritical(btn, "display", "inline-flex");
+    setCritical(btn, "visibility", "visible");
+    setCritical(btn, "opacity", "1");
+    setCritical(btn, "pointer-events", "auto");
+    return true;
+  }
+  window.__BRIEFREADY_SHOW_INTRO__ = showIntro;
+  function setAppInert(on){
+    [document.querySelector("header.nav"), document.querySelector("main.wrap")].forEach(function(el){
+      if (!el) return;
+      try { el.inert = !!on; } catch (e) { /* attribute below still applies */ }
+      if (on){ el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true"); }
+      else { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); }
+    });
+  }
+  function ensureBriefUsable(focus){
+    var brief = byId("brief");
+    if (!brief) return;
+    brief.disabled = false;
+    brief.readOnly = false;
+    brief.removeAttribute("disabled");
+    brief.removeAttribute("readonly");
+    if (brief.tabIndex < 0) brief.tabIndex = 0;
+    if (focus){
+      try { brief.focus({preventScroll:true}); }
+      catch (e) { try { brief.focus(); } catch (e2) { /* tap/click still focuses */ } }
+    }
+  }
+  /* Last resort ONLY: unlock the app's inert state. When intro markup
+     exists the intro stays exactly where it is — visible, clickable, in
+     the accessibility tree, body still intro-open. Only genuinely missing
+     markup clears intro-open (there is no front page to show). */
+  function unlockAppOnly(reason, focusBrief){
+    try {
+      setAppInert(false);
+      ensureBriefUsable(!!focusBrief);
+      if (!byId("intro") || !byId("startBtn")){
+        document.body.classList.remove("intro-open");
+        document.body.classList.add("app-entered");
+        window.__BRIEFREADY_INTRO_UNLOCKED__ = reason || "intro-markup-missing";
+      } else {
+        showIntro();
+        window.__BRIEFREADY_INTRO_APP_UNLOCKED__ = reason || "failsafe";
+      }
+    } catch (err) {
+      warn("Intro failsafe unlock hit an error; unlocking app inert state, intro left in place.", err);
+      try { setAppInert(false); } catch (e) { /* brief below still usable */ }
+      ensureBriefUsable(!!focusBrief);
+      showIntro();
+    }
+  }
+  window.__BRIEFREADY_UNLOCK_APP__ = unlockAppOnly;
+  /* The ONLY failsafe path that hides the intro: an explicit Start click
+     that the main handler did not already act on (see wireFallbackStart). */
+  function dismissIntroAfterStart(){
+    try {
+      setAppInert(false);
+      document.body.classList.remove("intro-open");
+      document.body.classList.add("app-entered");
+      var intro = byId("intro");
+      if (intro){
+        intro.classList.add("leaving", "ready", "settled");
+        setCritical(intro, "pointer-events", "none");
+        setCritical(intro, "visibility", "hidden");
+        intro.setAttribute("aria-hidden", "true");
+      }
+      window.__BRIEFREADY_INTRO_UNLOCKED__ = "fallback-start-button";
+      ensureBriefUsable(true);
+    } catch (err) {
+      warn("Fallback Start entry hit an error; opening the app after explicit click.", err);
+      document.body.classList.remove("intro-open");
+      document.body.classList.add("app-entered");
+      try { setAppInert(false); } catch (e) { /* brief below still usable */ }
+      var stuckIntro = byId("intro");
+      if (stuckIntro){
+        setCritical(stuckIntro, "display", "none");
+        setCritical(stuckIntro, "pointer-events", "none");
+        stuckIntro.setAttribute("aria-hidden", "true");
+      }
+      ensureBriefUsable(true);
+    }
+  }
+
+  function elementVisible(el){
+    if (!el || !el.isConnected) return false;
+    var style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" ||
+        Number(style.opacity) === 0) return false;
+    var rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+  /* Deliberately NO hit-test and NO in-viewport requirement: a Start
+     button below the fold of the scrollable intro, slow fonts/CSS, or an
+     overlay passing over it must never be read as "intro missing" — that
+     false positive is what used to hide the front page. */
+  function introVisible(){
+    var intro = byId("intro"), btn = byId("startBtn");
+    if (!intro || !btn || btn.disabled) return false;
+    return elementVisible(intro) && elementVisible(btn);
+  }
+  window.__BRIEFREADY_INTRO_USABLE__ = introVisible;
+  window.__BRIEFREADY_INTRO_VISIBLE__ = introVisible;
+
+  function wireFallbackStart(){
+    var btn = byId("startBtn");
+    if (!btn || btn.__briefReadyFallbackWired) return;
+    btn.__briefReadyFallbackWired = true;
+    btn.addEventListener("click", function(){
+      /* This listener is registered before the main script's, which
+         removes intro-open synchronously when it works. Only if the intro
+         is still open shortly after this explicit click (main script
+         missing/stale/crashed) do we dismiss it here. */
+      window.setTimeout(function(){
+        if (document.body.classList.contains("intro-open")) dismissIntroAfterStart();
+      }, 60);
+    });
+  }
+
+  function check(stage){
+    try {
+      if (!document.body.classList.contains("intro-open")) return;
+      if (!byId("intro") || !byId("startBtn")){
+        warn("Intro markup is missing (" + stage + "); unlocking the app.");
+        unlockAppOnly("intro-markup-missing-" + stage, false);
+        return;
+      }
+      /* Markup exists: repair visibility, keep the Start button wired.
+         Never hide or remove the intro from here. */
+      showIntro();
+      wireFallbackStart();
+      if (introVisible()){
+        /* Intro actually visible => app behind it stays inert/aria-hidden
+           and the Start button stays in the accessibility tree. */
+        setAppInert(true);
+        return;
+      }
+      warn("Intro present but still not visible after repair (" + stage +
+           "); unlocking app inert state only — intro left in place, visible and clickable.");
+      unlockAppOnly("intro-not-visible-" + stage, false);
+    } catch (err) {
+      warn("Intro failsafe check failed; unlocking app inert state only, intro left in place.", err);
+      unlockAppOnly("intro-check-error-" + stage, false);
+    }
+  }
+
+  /* Minimal character-counter fallback: typing feedback survives even if
+     the main script never wires its own input handler. It stands down
+     once the main handler is wired. */
+  var brief = byId("brief"), count = byId("charCount");
+  if (brief && count && !brief.__briefReadyCounterFallback){
+    brief.__briefReadyCounterFallback = true;
+    brief.addEventListener("input", function(){
+      if (window.__BRIEFREADY_MAIN_WIRED__) return;
+      var text = brief.value || "";
+      var words = text.trim() ? text.trim().split(/\s+/).length : 0;
+      count.textContent = text.length + " characters \u00b7 " + words + " words";
+    });
+  }
+
+  /* Wire the fallback Start handler and re-assert critical styles right
+     away, before the main script runs — the button works even if
+     script.js is stale, slow or missing entirely. */
+  wireFallbackStart();
+  if (!byId("intro") || !byId("startBtn")){
+    warn("Intro markup is missing; unlocking the app instead of locking it.");
+    unlockAppOnly("intro-markup-missing", false);
+    return;
+  }
+  showIntro();
+  /* Watchdog: repair-only. It may re-assert intro visibility and, as a
+     last resort, unlock the app's inert state — it never hides, removes
+     or aria-hides an intro whose markup exists. No auto-dismiss: a
+     visible intro stays until the user clicks Start. */
+  window.setTimeout(function(){ check("early"); }, 900);
+  window.setTimeout(function(){ check("late"); }, 3200);
+  window.setTimeout(function(){ check("watchdog"); }, 6500);
+  window.setTimeout(function(){ check("final-watchdog"); }, 12000);
+})();
+</script>
+
+<script src="script.js?v=20261223-tick-suggest-v54"></script>
+</body>
+</html>

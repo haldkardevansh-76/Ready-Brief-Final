@@ -1,0 +1,130 @@
+# Ready-for-Brief-New — BriefReady (new repo)
+
+Team ROCKET · CodeWarriors 2026. Paste a client's messy request; BriefReady
+separates Confirmed / Unclear / Missing, shows valid-prompt criteria, focus
+points, prioritised questions, an AI-designed site preview, and a corrected
+prompt. No assumptions presented as facts. After a debrief, **Download
+handoff pack** (by the clean prompt) saves one ZIP — `brief.md`,
+`corrected-prompt.md`, `preview.html`, `brief.json`, `README.txt` —
+built in the browser, no library. Below clarity 70/100 the pack is
+marked DRAFT everywhere: no clarity, no build.
+
+All inputs sit at the top in one compact tool panel (short labels
+only) — prompt textarea, logo/product images (up to 3, multi-select
+or drag-drop, thumbnails with Logo/Product role toggles), reference
+sites (up to 4 screenshots + 4 links, with fetch-style and copy/
+don't-copy tags), samples, and the Debrief button. Verdict,
+questions and the clean prompt stay below. Preview generation starts
+only on a Debrief click; progress and the ready state show in the
+fixed bottom-right popup regardless of scroll.
+
+Answering a question (typing, saving, or editing an answer on record)
+enables **Rescan verdict with answers**: a fresh AI analyze of the
+original prompt with the answers appended as labelled client answers.
+The new verdict/clarity replaces the old one, the clarity delta
+(e.g. `68 → 80 (+12)`, or negative) shows by the score, answers stay
+visible/editable, and the preview popup regenerates fresh. Rescan
+stays disabled until an answer is new/changed since the last scan.
+
+When a preview finishes, the brief is saved **with its preview** in
+**Saved briefs** (prompt snippet, clarity, date and the design itself,
+with a thumbnail): **See preview** reopens the saved design in a new
+tab, **Load prompt** puts the brief back in the box, and Remove
+deletes the entry. Redesigning the same run updates that entry's
+preview. Saved briefs are kept on the visitor's device only
+(localStorage `briefready-saved-briefs-v1`, last 10, oldest dropped
+first if storage fills); older entries without a saved preview say
+"no preview saved — debrief again" instead of showing a blank box.
+
+## Structure
+- `index.html`, `style.css`, `script.js` — frontend (premium editorial design,
+  animated intro; AI-only analysis — no local fallback preview)
+- `favicon.svg`, `apple-touch-icon.png` — BriefReady logo (cream B monogram +
+  lime dot on navy); the same mark is inlined as a data-URI favicon in
+  `index.html` and drawn in the header/intro wordmark
+- `api/analyze.js` — Vercel serverless backend; every Debrief click calls it fresh
+- `api/preview.js` — the AI designs a brand-new preview page per debrief
+  (no saved templates); no preview section on the page — a fixed
+  bottom-right popup shows generating, then ready, and **See preview**
+  opens the sanitised design in a new tab (scripts stripped, restrictive
+  CSP injected, so preview code never runs with the site's origin).
+  ALL attachments are used together as one labelled `images` array
+  (roles logo/product/reference; up to 3 logo/product + 4 reference
+  screenshots, each downscaled, total payload capped) sent to BOTH
+  `/api/analyze` and `/api/preview`: the FIRST logo (max 384px) is
+  embedded as the actual logo in the preview header (LOGO_DATA_URL
+  placeholder, injected server-side if the model forgets it — never a
+  dashed [logo:?] box), product images replace hero/gallery
+  placeholders (PRODUCTn_DATA_URL, gallery strip injected if the model
+  forgets one), and every reference screenshot's section/block
+  structure (e.g. a Myntra-style grid of category blocks) is recreated
+  with blank dotted image boxes, labels and Shop Now — structure
+  only, no copied photos/brands/offers. Legacy `image`/`logo` fields
+  are still accepted by both endpoints. Every
+  colour named in the prompt/answers (e.g. red, blue, yellow, pink) is
+  passed explicitly as `namedColours` and must visibly appear; the
+  backend checks the winning design and injects a colour bar in any
+  dropped colour, so yellow can't silently go missing. No invented
+  offers/discounts anywhere, marquee included.
+- `api/reference.js` — reference style import: server-side visits a pasted
+  reference link and extracts a style profile (colours, fonts, headline
+  scale, rolling-text/bold-headline and other generic patterns) for
+  inspiration recreation in the preview. It does not copy the site's code,
+  text or assets; copy/don't-copy tags gate what is applied.
+
+## AI analysis (Adaption Labs)
+The model is hosted by Adaption; nothing to download/host/run yourself.
+Credits pay per API call (1 credit = $1); each response returns usage.cost.
+Default model `glm-5.3-flash` (falls back to `qwen4-35b-a3b`); change via env var, no code edit.
+
+Setup (Vercel):
+1. Adaption app → Settings → API keys → create key. Never paste it in chat,
+   frontend code, or GitHub.
+2. Import this repo into Vercel (framework preset: Other; no build command).
+3. Vercel project → Settings → Environment Variables:
+   - `ADAPTION_API_KEY` = your key (required)
+   - `ADAPTION_MODEL` = optional, e.g. `glm-5.3-flash`
+4. Deploy. The "Debrief with AI" button (and every sample prompt) POSTs to `/api/analyze` on every click.
+   The site checks GET /api/analyze first; without the key/backend it stops with a clear error and generates no preview.
+
+Every analysis goes through the AI: each analyse click (even with an
+unchanged prompt) makes a fresh API call with a new run seed, so the preview
+layout can differ a little each time while facts stay evidence-grounded.
+That means every click spends credits — watch `meta.creditsSpent`.
+Privacy: briefs (and attached images — downscaled per count, logo max 384px, total payload capped) are sent to
+Adaption on every analysis, with `store: false`; BriefReady has no
+server-side storage (no Supabase/database) and keeps no images or
+answers. On the visitor's device only, localStorage remembers the
+theme choice, the last layout suggestion, and the last 10 saved
+briefs with their previews (`briefready-theme` /
+`briefready-last-layout` / `briefready-saved-briefs-v1`) — removable
+per entry in Saved briefs.
+
+Reliability: a debrief is never cut off mid-run. The frontend waits 65s
+(past the backend's 60s cap) and automatically retries a network drop /
+timeout / 502 / 504 up to 3 attempts total (1.5s, 3s backoff, same prompt
+and image). The preview does the same on ANY failure — network drop
+("Failed to fetch"), 502, slow-model abort, timeout — up to 3 attempts
+total with the attempt shown in the status line, because showing a
+preview every time matters more than the credits. The preview backend
+also races four fast models in parallel (Gemma 26B, DeepSeek Flash,
+glm-5.3-flash, qwen) and takes the first valid design, aborting the
+losers; analysis races fast models the same way. Entity-encoded
+preview HTML (`&lt;div&gt;` instead of `<div>` — the blank-preview bug)
+is decoded on both sides: `api/preview.js` decodes in `sanitise` and
+rejects blank designs (no `<body>` / ≤50 chars visible text) so they
+can't win the race, and the frontend decodes again before opening it,
+treating a still-blank document as a failed attempt that
+auto-retries. Build `20261223-logo-fix-v45`. Progress is honest: the analysing bar eases to 85%,
+then switches to an indeterminate bar with a real elapsed timer
+(usually 20–60s), and the preview shows elapsed seconds too. The backend keeps a 52s overall
+budget across its model fallback so Vercel never kills it mid-run — it
+answers with success or a clean 502 that the frontend retries fresh.
+Double-clicks during a run are ignored; Clear / Cancel aborts the live
+request and no stale result can land afterwards.
+
+## Disclosure (hackathon rules 5 & 7)
+Every analysis uses Adaption Labs' hosted inference API to extract a
+structured brief from the client's text. Every extracted fact must carry an
+evidence quote and is re-validated by BriefReady's own rule engine before
+display. If the API key/backend is unavailable, analysis stops with an error; no local substitute is shown.

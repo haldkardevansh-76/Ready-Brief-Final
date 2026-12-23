@@ -1,0 +1,342 @@
+// BriefReady — AI-generated preview endpoint.
+// The model designs a fresh preview page every run from the debriefed brief.
+// Returns standalone HTML (no scripts); the frontend opens it in a new
+// tab via a Blob URL after stripping scripts/handlers + injecting CSP.
+//
+// ALL attachments are used together as a labelled `images` array
+// (up to 3 logo/product + 4 reference screenshots; legacy `logo`/
+// `image` still accepted): the FIRST logo is embedded as the actual
+// logo in the header, product images replace hero/gallery placeholders
+// (PRODUCTn_DATA_URL), and reference screenshots have their section/
+// block structure recreated with blank image boxes. Every
+// colour named in the brief (brief.namedColours) must visibly appear —
+// checked server-side, with a colour bar injected if the model dropped
+// one (e.g. yellow). No invented offers, ever.
+export const config = { maxDuration: 60 };
+
+const ENDPOINT = "https://api.prod.adaptionlabs.ai/api/v1/responses";
+const MODEL = process.env.ADAPTION_MODEL || "glm-5.3-flash";
+
+function outputTextOf(data) {
+  if (data?.output_text) return data.output_text;
+  const parts = [];
+  for (const item of data?.output || [])
+    for (const c of item?.content || [])
+      if (c?.type === "output_text" && c.text) parts.push(c.text);
+  return parts.join("");
+}
+
+// Some models return entity-encoded markup (&lt;div&gt; instead of
+// <div>) — that was the blank-preview bug. Decode before anything else,
+// but only when encoded tags are present, so a normal document whose
+// copy legitimately contains &amp; / &quot; is never mangled. Repeat
+// for double-encoded (&amp;lt;) output; numeric entities included.
+function decodeEntities(s) {
+  if (!/&(?:amp;)*lt;|&(?:amp;)*#0*60;|&(?:amp;)*#x0*3c;/i.test(s)) return s;
+  let out = s;
+  for (let i = 0; i < 3; i++) {
+    const next = out
+      .replace(/&lt;|&#0*60;|&#x0*3c;/gi, "<")
+      .replace(/&gt;|&#0*62;|&#x0*3e;/gi, ">")
+      .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+      .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
+      .replace(/&amp;/gi, "&");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+function sanitise(html) {
+  let s = decodeEntities(String(html || ""))
+    .replace(/^```(?:html)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const start = s.search(/<!doctype html|<html[\s>]/i);
+  if (start > 0) s = s.slice(start);
+  // No scripts, no event handlers, no external resources, no forms/iframes.
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, "")
+       .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+       .replace(/<form[\s\S]*?<\/form>/gi, "")
+       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+       .replace(/<link[^>]*>/gi, "")
+       .replace(/<img[^>]*src\s*=\s*["']https?:[^"']*["'][^>]*>/gi, "")
+       .replace(/url\(\s*['"]?https?:[^)]*\)/gi, "none")
+       .replace(/@import[^;]+;/gi, "");
+  return s.slice(0, 60000);
+}
+
+const DATA_URL_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+function validDataUrl(v, maxLen) {
+  const s = String(v || "");
+  return DATA_URL_RE.test(s) && s.length <= maxLen ? s : null;
+}
+
+// Named colours from the frontend payload: [{name, hex}] — sanitised.
+function namedColoursOf(brief) {
+  const list = Array.isArray(brief?.namedColours) ? brief.namedColours : [];
+  const out = [];
+  for (const c of list.slice(0, 10)) {
+    const name = String(c?.name || "").toLowerCase().replace(/[^a-z #]/g, "").trim();
+    let hex = String(c?.hex || "").toLowerCase();
+    if (/^#[0-9a-f]{3}$/.test(hex)) hex = "#" + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+    if (name && /^#[0-9a-f]{6}$/.test(hex) && !out.some((o) => o.name === name))
+      out.push({ name, hex });
+  }
+  return out;
+}
+
+function hexToHsl(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return { h, s, l };
+}
+
+const NEUTRAL = new Set(["white", "black", "gray", "grey", "silver", "charcoal",
+  "cream", "ivory", "beige"]);
+
+// Which named colours are truly absent from the design? Loose check:
+// exact hex, CSS colour word, or any hex in the same hue family
+// (a model's #ffeb00 counts as yellow; a blue-pink gradient does not).
+function missingColours(html, named) {
+  if (!named.length) return [];
+  const clean = html.replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, " ");
+  const lower = clean.toLowerCase();
+  const hexes = [...lower.matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/g)].map((m) => {
+    let hx = m[0];
+    if (hx.length === 4) hx = "#" + hx[1] + hx[1] + hx[2] + hx[2] + hx[3] + hx[3];
+    return hx;
+  });
+  const hsls = hexes.map(hexToHsl);
+  return named.filter((c) => {
+    if (lower.includes(c.hex)) return false;
+    if (new RegExp(`\\b${c.name.replace(" ", "\\s+")}\\b`).test(lower)) return false;
+    const target = hexToHsl(c.hex);
+    const present = hsls.some((x) => {
+      if (NEUTRAL.has(c.name))
+        return x.s <= 0.45 && Math.abs(x.l - target.l) <= 0.28;
+      if (x.s < 0.22 || x.l < 0.12 || x.l > 0.93) return false;
+      const dh = Math.min(Math.abs(x.h - target.h), 360 - Math.abs(x.h - target.h));
+      return dh <= 28;
+    });
+    return !present;
+  });
+}
+
+// Guarantee the actual images are in the design: swap the
+// LOGO_DATA_URL / LOGOn_DATA_URL / PRODUCTn_DATA_URL placeholders;
+// if the model forgot the first logo, inject it at the top of the
+// header/nav/body; if it forgot product images, inject a gallery
+// strip of them before the footer. A dashed [logo:?] box never
+// survives when a real logo was attached, and attached products
+// never stay blank placeholders.
+function embedImages(html, logos, products) {
+  let out = html;
+  logos.forEach((logo, idx) => {
+    out = out.replaceAll(idx === 0 ? "LOGO_DATA_URL" : `LOGO${idx + 1}_DATA_URL`, logo);
+    if (idx === 0) out = out.replaceAll("LOGO1_DATA_URL", logo);
+  });
+  products.forEach((prod, idx) => {
+    out = out.replaceAll(`PRODUCT${idx + 1}_DATA_URL`, prod);
+  });
+  out = out.replace(/\[logo:\?\]/gi, logos.length ? "" : "[logo:?]");
+  // Any placeholder the model invented beyond the attached count goes.
+  out = out.replace(/(?:LOGO|PRODUCT)\d*_DATA_URL/g, "");
+  if (logos.length && !out.includes(logos[0])) {
+    const img = `<div style="padding:14px 20px 4px"><img src="${logos[0]}" alt="logo" style="height:46px;width:auto;max-width:180px;object-fit:contain;display:block"></div>`;
+    if (/<header[\s>]/i.test(out)) out = out.replace(/(<header[^>]*>)/i, `$1${img}`);
+    else if (/<nav[\s>]/i.test(out)) out = out.replace(/(<nav[^>]*>)/i, `$1${img}`);
+    else out = out.replace(/(<body[^>]*>)/i, `$1${img}`);
+  }
+  const missingProducts = products.filter((prod) => !out.includes(prod));
+  if (missingProducts.length) {
+    const strip = `<section style="padding:28px 20px"><div style="display:flex;flex-wrap:wrap;gap:14px">` +
+      missingProducts.map((prod, idx) =>
+        `<img src="${prod}" alt="product image ${idx + 1}" style="flex:1 1 180px;max-width:320px;height:220px;object-fit:cover;border-radius:14px;display:block">`
+      ).join("") + `</div></section>`;
+    if (/<footer[\s>]/i.test(out)) out = out.replace(/(<footer[^>]*>)/i, `${strip}$1`);
+    else out = out.replace(/(<\/body>)/i, `${strip}$1`);
+  }
+  return out;
+}
+
+// Guarantee every named colour visibly appears: if the model dropped
+// one (the missing-yellow bug), a slim colour bar in the dropped
+// colours goes across the very top of the page.
+function ensureColours(html, named) {
+  const missing = missingColours(html, named);
+  if (!missing.length) return { html, injected: [] };
+  const bar = `<div aria-hidden="true" style="display:flex;height:10px">` +
+    missing.map((c) => `<span style="flex:1;background:${c.hex}"></span>`).join("") +
+    `</div>`;
+  const out = /<body[\s>]/i.test(html)
+    ? html.replace(/(<body[^>]*>)/i, `$1${bar}`) : bar + html;
+  return { html: out, injected: missing.map((c) => c.name) };
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  const key = process.env.ADAPTION_API_KEY;
+  if (req.method === "GET") {
+    return res.status(key ? 200 : 503).json({ ok: Boolean(key), keyConfigured: Boolean(key), model: MODEL });
+  }
+  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  if (!key) return res.status(503).json({ ok: false, keyConfigured: false, error: "ADAPTION_API_KEY not set on server" });
+
+  const brief = req.body?.brief || {};
+  const runSeed = String(req.body?.runSeed || Math.random()).slice(0, 64);
+  // ALL attachments, together, labelled by role (logo|product|reference):
+  // up to 3 logo/product + 4 reference screenshots. The labelled array
+  // wins; legacy `image`/`logo` fields are only a fallback so nothing
+  // is ever double-sent or dropped.
+  const images = [];
+  if (Array.isArray(req.body?.images) && req.body.images.length) {
+    for (const item of req.body.images) {
+      const role = ["logo", "product", "reference"].includes(item?.role)
+        ? item.role : null;
+      const dataUrl = validDataUrl(item?.dataUrl || item?.image || item?.url, 600_000);
+      if (!role || !dataUrl)
+        return res.status(400).json({ error: "Invalid attached image (role or data URL)" });
+      images.push({ role, dataUrl,
+        name: String(item?.name || role + " image").slice(0, 80) });
+    }
+  } else {
+    const legacyImage = validDataUrl(req.body?.image, 4_000_000);
+    const legacyLogo = validDataUrl(req.body?.logo, 1_000_000);
+    const legacyRole = String(req.body?.imageRole || brief.imageRole || "reference");
+    if (legacyLogo) images.push({ role: "logo", name: "logo", dataUrl: legacyLogo });
+    if (legacyImage)
+      images.push({ role: legacyRole === "product" ? "product" : "reference",
+                    name: "attached image", dataUrl: legacyImage });
+  }
+  const logos = images.filter((i) => i.role === "logo").map((i) => i.dataUrl);
+  const products = images.filter((i) => i.role === "product").map((i) => i.dataUrl);
+  const references = images.filter((i) => i.role === "reference");
+  if (logos.length + products.length > 3)
+    return res.status(400).json({ error: "Too many logo/product images (max 3)" });
+  if (references.length > 4)
+    return res.status(400).json({ error: "Too many reference screenshots (max 4)" });
+  if (images.reduce((sum, i) => sum + i.dataUrl.length, 0) > 2_200_000)
+    return res.status(400).json({ error: "Attached images too large together — remove one or shrink them" });
+  const logo = logos[0] || null;
+  const named = namedColoursOf(brief);
+  const colourList = named.map((c) => `${c.name} (${c.hex})`).join(", ");
+
+  const instructions = `You are BriefReady's preview designer. Design ONE fresh website preview page as a single self-contained HTML document with inline <style> only. NO JavaScript, NO external fonts/images/links. CSS animation is allowed (e.g. a marquee).
+
+Grounding rules (strict):
+- Use ONLY facts from the brief JSON. Unknown title = "[Title?]". Never invent business name, prices (use "₹ ?"), products, menu items, hours, phone, claims, discounts or offers (no "70% OFF", "free shipping" unless the brief says so — use dashed placeholders like "offer to be confirmed" instead, including inside a marquee).
+${named.length
+  ? `- COLOURS — EVERY named colour must visibly appear: ${colourList}. Give EACH one a real visible role (marquee bar, hero, section bands, category-block borders/backgrounds, buttons, footer) — not just a hairline. Before finishing, check them off one by one: ${named.map((c) => c.name).join(" ✓, ")} ✓. A design missing any of them (e.g. no yellow) is a failure. Use only these colours and their tints/shades, plus neutral white/grey/black for text and surfaces.`
+  : `- Colours: none named in the brief — neutral grey/white with a dashed "colours to be confirmed" note.`}
+- Rejected features must NOT appear. Unclear features appear only as dashed "to be confirmed" placeholders.
+- If the brief says images blank/later, use dotted blank placeholder areas labelled "image to come" — a full grid of empty blocks is exactly right, do not skip the blocks.
+${logos.length
+  ? `- LOGO ATTACHED (${logos.length}): the client's actual logo image(s) are attached (labelled below). You MUST put <img src="LOGO_DATA_URL" alt="logo" style="height:44px;width:auto;max-width:170px;object-fit:contain"> in the header/nav (exact placeholder text LOGO_DATA_URL — the server swaps in the FIRST real logo).${logos.length > 1 ? " Further logos are alternates: LOGO2_DATA_URL / LOGO3_DATA_URL, footer/about only." : ""} Never draw a dashed "[logo:?]" box when a logo is attached.`
+  : `- No logo attached: unknown logo = a dashed box "[logo:?]".`}
+${products.length
+  ? `- PRODUCT IMAGES ATTACHED (${products.length}): the client's actual product image(s) are attached (labelled below). You MUST place every one with <img src="PRODUCT1_DATA_URL" alt="product">, PRODUCT2_DATA_URL, PRODUCT3_DATA_URL as applicable (exact placeholders — the server swaps in the real images): first product as the hero/central picture, the rest in the gallery/product cards, sized with object-fit:cover. Attached products replace blank placeholders even if the brief said other images come later; blocks without an attached product stay blank dotted boxes. Design around the actual products shown.`
+  : `- No product images attached.`}
+${references.length
+  ? `- REFERENCE SCREENSHOTS ATTACHED (${references.length}): recreate their section STRUCTURE in the preview as combined inspiration — e.g. if they show a grid of category/product blocks, build that grid: each block = blank dotted image box on top (or an attached product image), category label under it, a dashed placeholder offer/price line (never copy its % OFF text), and "Shop Now". Use up to 8–12 compact blocks so it reads like the references. Structure and rhythm only — never copy their photos, brands, product names or offer text.`
+  : `- No reference screenshot attached.`}
+- If the brief asks for a moving horizontal bar/marquee, build it with CSS @keyframes translating a repeated strip endlessly; marquee words come only from the brief (categories/features it names) or dashed placeholders — no invented offers.
+- Run seed ${runSeed}: make the layout composition, typography scale, spacing and section order visibly different from a generic template and from other runs — vary hero structure (split/centred/full-bleed/editorial/catalogue/list), alignment, card shapes. Same brief, fresh design each run. Structure the client explicitly asked for (logo in header, reference blocks, marquee, named colours) is NOT optional variation — always include it.
+- Include nav, hero, main content sections matching confirmed type/features, and footer with placeholders.
+- Make it genuinely beautiful: strong hierarchy, generous spacing, refined type (system serif/sans stacks), subtle borders/shadows. Responsive-ish, max-width container.
+- Add a small dashed strip at top: "Preview from confirmed details only — dashed = to be confirmed".
+Keep the whole document compact: under ~11,000 characters, concise CSS with short class names; repeated blocks must be compact markup. Speed matters, but completeness matters more: logo, every product image, every named colour, and the reference blocks must all be there.
+Return ONLY the HTML document, no markdown fences, no explanation.`;
+
+  // Label every attached image so the model knows which is a logo,
+  // which are products, and which are reference screenshots — all in
+  // one request, none replacing another.
+  const content = [
+    { type: "input_text", text: "Brief JSON:\n" + JSON.stringify(brief).slice(0, 6000) },
+  ];
+  let productNo = 0, logoNo = 0, referenceNo = 0;
+  images.forEach((im, idx) => {
+    let label;
+    if (im.role === "logo") {
+      logoNo++;
+      label = `Attached image ${idx + 1} of ${images.length} — LOGO ${logoNo} (“${im.name}”)` +
+        (logoNo === 1
+          ? `: the client's actual logo. Embed it in the header with <img src="LOGO_DATA_URL" alt="logo"> (exact placeholder; server swaps in this logo):`
+          : `: alternate logo. Only use <img src="LOGO${logoNo}_DATA_URL" alt="logo"> in footer/about if it fits:`);
+    } else if (im.role === "product") {
+      productNo++;
+      label = `Attached image ${idx + 1} of ${images.length} — PRODUCT ${productNo} (“${im.name}”): ` +
+        `the client's actual product image. Place it with <img src="PRODUCT${productNo}_DATA_URL" alt="product"> ` +
+        (productNo === 1 ? "(hero/central picture):" : "(gallery/product card):");
+    } else {
+      referenceNo++;
+      label = `Attached image ${idx + 1} of ${images.length} — REFERENCE SCREENSHOT ${referenceNo} of ${references.length} (“${im.name}”): ` +
+        `recreate this section/block structure with blank image boxes (structure only, no copied photos/brands/offers):`;
+    }
+    content.push({ type: "input_text", text: label });
+    content.push({ type: "input_image", image_url: im.dataUrl });
+  });
+  const input = content.length > 1
+    ? [{ role: "user", content }]
+    : "Brief JSON:\n" + JSON.stringify(brief).slice(0, 6000);
+
+  const models = ["gemma-4-26b-a4b-it", "deepseek-v4.1-flash-1017", MODEL, "qwen4-35b-a3b"];
+  // Race every model in parallel; first valid preview wins (credits are
+  // plentiful, reliability is not). Losers are aborted.
+  const controllers = models.map(() => new AbortController());
+  const attempt = async (model, i) => {
+    const timer = setTimeout(() => controllers[i].abort(), 50000);
+    try {
+      const r = await fetch(ENDPOINT, {
+        method: "POST", signal: controllers[i].signal,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.trim()}` },
+        body: JSON.stringify({ model, instructions, input, temperature: 0.7, max_output_tokens: 2400, store: false }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body?.error?.message || `HTTP ${r.status}`);
+      let html = sanitise(outputTextOf(body));
+      // A blank/invalid design must not win the race: require a <body>
+      // with real visible text, else this model loses and another wins.
+      const visible = html
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (!/<body[\s>]/i.test(html) || visible.length <= 50 || html.length < 400)
+        throw new Error(`${model}: invalid preview`);
+      // Deterministic guarantees on the winning design: the actual
+      // logo in the header, and every named colour visibly present.
+      html = embedImages(html, logos, products);
+      const ensured = ensureColours(html, named);
+      html = ensured.html;
+      const usage = body.usage || {};
+      return { html, meta: {
+        model: body.model || model,
+        costUsd: usage.cost ?? null, creditsSpent: usage.cost ?? null,
+        logoEmbedded: Boolean(logo && html.includes(logo)),
+        logosProvided: logos.length,
+        productsEmbedded: products.filter((prod) => html.includes(prod)).length,
+        productCount: products.length,
+        referenceUsed: references.length > 0,
+        referencesUsed: references.length,
+        imagesUsed: images.length,
+        namedColours: named.map((c) => c.name),
+        colourBarInjected: ensured.injected,
+      } };
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    const winner = await Promise.any(models.map(attempt));
+    controllers.forEach((c) => c.abort());
+    return res.status(200).json(winner);
+  } catch (err) {
+    const detail = (err?.errors || []).map((e) => String(e?.message || e)).join(" | ").slice(0, 400);
+    return res.status(502).json({ error: "AI preview failed", detail });
+  }
+}
