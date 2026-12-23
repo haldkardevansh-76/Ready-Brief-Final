@@ -8,7 +8,7 @@ export const config = { maxDuration: 60 };
 const ENDPOINT = "https://api.prod.adaptionlabs.ai/api/v1/responses";
 const MODEL = process.env.ADAPTION_MODEL || "glm-5.3-flash";
 const MAX_CHARS = 12000;
-function isGibberish(t){const w=String(t||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(x=>x.length>1);if(w.length<3)return true;const vowels=w.filter(x=>/[aeiou]/.test(x)).length;const known=new Set("the a an and or for with need want website site page home about contact menu price prices shop store cafe gym school clinic salon hotel restaurant booking order delivery online logo colour color design modern bold dark light red blue green yellow black white pink purple orange please make create build i we my our your this that from jaldi chahiye hai aur ke ka ki me mein bhi sir mam".split(" "));const hits=w.filter(x=>known.has(x)).length;return vowels/w.length<0.35||hits===0;}
+function isGibberish(t){const w=String(t||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(x=>x.length>1);if(w.length<3)return true;const long=w.filter(x=>x.length>=3);const vowelRatio=long.length?long.filter(x=>/[aeiou]/.test(x)).length/long.length:1;const clusterRatio=w.filter(x=>/[^aeiou]{4,}/.test(x)).length/w.length;const avgLen=w.reduce((a,x)=>a+x.length,0)/w.length;const uniq=new Set(w).size/w.length;const known=new Set("the and for with need want website site page menu shop cafe gym jaldi chahiye hai aur please make".split(" "));const hits=w.filter(x=>known.has(x)).length;let score=0;if(vowelRatio<0.45)score+=2;else if(vowelRatio<0.65)score+=1;if(clusterRatio>0.35)score+=2;else if(clusterRatio>0.2)score+=1;if(avgLen>9)score+=1;if(uniq<0.45&&w.length>8)score+=1;if(hits===0)score+=1;return score>=3;}
 
 // Multi-attach caps, mirrored in the frontend: 3 logo/product images
 // combined, 4 reference screenshots, total data-URL payload capped.
@@ -182,7 +182,7 @@ function outputTextOf(data) {
 // v57 abuse guard: per-IP rate limit + daily cap + origin check (in-memory,
 // resets on cold start — enough to stop scripted credit drain on a demo link).
 const _hits=new Map(); let _day="",_dayCount=0;
-function guard(req,res,limit=20,daily=400){
+function guard(req,res,limit=20,daily=5000){
   const origin=String(req.headers.origin||req.headers.referer||"");
   const host=String(req.headers.host||"");
   if(origin && host && !origin.includes(host) && !/localhost|127\.0\.0\.1/.test(origin))
@@ -190,9 +190,9 @@ function guard(req,res,limit=20,daily=400){
   const ip=String(req.headers["x-forwarded-for"]||req.socket?.remoteAddress||"unknown").split(",")[0].trim();
   const now=Date.now(), today=new Date().toISOString().slice(0,10);
   if(today!==_day){_day=today;_dayCount=0;}
-  if(++_dayCount>daily){res.status(429).json({error:"Daily demo limit reached — try tomorrow"});return false;}
   const arr=(_hits.get(ip)||[]).filter(t=>now-t<60000); arr.push(now); _hits.set(ip,arr);
   if(arr.length>limit){res.status(429).json({error:"Too many requests — wait a minute"});return false;}
+  if(++_dayCount>daily){res.status(429).json({error:"Daily demo limit reached — try tomorrow"});return false;}
   return true;
 }
 

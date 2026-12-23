@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261223-gibberish-gate-v61">
-<!-- Export cache-busting: reference style.css?v=20261223-gibberish-gate-v61 and script.js?v=20261223-gibberish-gate-v61 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
+<meta name="briefready-build" content="20261223-fixall-v62">
+<!-- Export cache-busting: reference style.css?v=20261223-fixall-v62 and script.js?v=20261223-fixall-v62 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -34,15 +33,20 @@
 <meta property="og:site_name" content="BriefReady">
 <meta property="og:title" content="BriefReady — Vague in. Clear out.">
 <meta property="og:description" content="Paste a messy client brief. Get confirmed / unclear / missing with receipts, questions to ask, an AI preview and a handoff blueprint.">
-<meta property="og:image" content="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="https://ready-brief-final.vercel.app/">
+<meta property="og:image" content="https://ready-brief-final.vercel.app/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BriefReady — Vague in. Clear out. Confirmed, unclear, missing.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="BriefReady — Vague in. Clear out.">
 <meta name="twitter:description" content="Paste a messy client brief. Get confirmed / unclear / missing with receipts, questions to ask, an AI preview and a handoff blueprint.">
-<meta name="twitter:image" content="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNmUyNGU5Ii8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNjZTM1YWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmYTUxNmQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0yMCAxNXYzNE0yMCAxNWgxMWE4LjUgOC41IDAgMCAxIDAgMTdIMjBtMCAwaDEyLjVhOC41IDguNSAwIDAgMSAwIDE3SDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OS41IiBjeT0iMTUiIHI9IjUiIGZpbGw9IiM4NGNjMTYiLz48L3N2Zz4K">
+<meta name="twitter:image" content="https://ready-brief-final.vercel.app/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223-gibberish-v61">
+<link rel="stylesheet" href="style.css?v=20261223-fixall-v62">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -99,7 +103,6 @@
       <a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#ask">Ask</a><a href="#prompt">Prompt</a><a href="#saved">Saved</a><a href="#next">What's next</a>
     </nav>
     <div class="theme">
-      <span id="themePrefNote" aria-live="polite"></span>
       <select id="themeSel" aria-label="Theme preference">
         <option value="system" selected>System</option>
         <option value="light">Light</option>
@@ -420,7 +423,7 @@
   <button type="button" id="analyseCancelBtn" class="analyse-cancel">Cancel debrief</button>
 </div>
 <div class="preview-popup" id="previewPopup" role="status" aria-live="polite" hidden>
-  <button type="button" class="pp-close" id="previewPopupClose" aria-label="Dismiss preview popup">✕</button>
+  <button type="button" class="pp-close" id="previewPopupClose" aria-label="Dismiss preview popup — reopen it from Saved briefs" title="Close — reopen anytime from Saved briefs below">✕</button>
   <p class="pp-eyebrow"><span class="pp-spinner" id="previewPopupSpinner" aria-hidden="true" hidden></span><span class="pp-dot" id="previewPopupDot" aria-hidden="true" hidden></span><span id="previewPopupEyebrow">AI preview</span></p>
   <p class="pp-title" id="previewPopupTitle">Preview is being generated…</p>
   <p class="pp-sub" id="previewPopupSub"></p>
@@ -445,7 +448,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261223-gibberish-gate-v61. It is independent of the
+     script.js?v=20261223-fixall-v62. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -454,12 +457,10 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261223-gibberish-gate-v61";
+  var BUILD = "20261223-fixall-v62";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
-  function warn(msg, err){
-    if (window.console && console.warn) console.warn("[BriefReady] " + msg, err || "");
-  }
+  function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
   function setCritical(el, prop, value){
     try { el.style.setProperty(prop, value, "important"); }
     catch (e) { el.style[prop] = value; }
@@ -696,6 +697,6 @@
   });
 })();
 </script>
-<script src="script.js?v=20261223-gibberish-v61"></script>
+<script src="script.js?v=20261223-fixall-v62"></script>
 </body>
 </html>

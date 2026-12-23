@@ -78,7 +78,7 @@ var SUFFIX = /(ing|ed|ly|tion|sion|ness|ment|able|ible|ful|less|ers|est|ies)$/;
 
 function tokenize(text){ return (String(text || "").toLowerCase().match(/[a-z][a-z'-]*/g) || []); }
 
-/* ============ Gibberish gate (v61) ============
+/* ============ Gibberish gate (v62) ============
    Keyboard mash used to pass this check ("sdfdsgvcz… ygds… g gt gf g"
    scored Meaning 13, Recognised 52%, Ready) because every token of
    ≤2 letters counted as recognised and every ≥3-letter token counted
@@ -179,6 +179,94 @@ function isUsableRequest(text){
           stats:{words:words.length, meaningful:meaningful,
                  meaningfulRaw:meaningfulRaw, recognized:recognized, ratio:ratio}};
 }
+
+/* ============ Answer quality gate (v62) ============
+   Junk answers ("asdf", "blah blah", "tbd", same phrase in every box)
+   no longer count as answered anywhere: clarity, Rescan, preview,
+   prompt, handoff. Real short answers still count — yes/no/none,
+   dates, prices, phone/URL/email, colour, place, brand, Hinglish.
+   The same non-trivial answer in 3+ questions counts only twice. */
+var JUNK_ANSWER_WORDS = new Set(("asdf qwerty zxcv hjkl blah test testing dummy placeholder lorem ipsum foo bar xyz abc abcd pqr xxx yyy zzz hello hi hey thanks thank please random gibberish answer answers something anything whatever stuff thing things").split(" "));
+var SHORT_OK_ANSWERS = new Set(["yes","no","none","ok","okay","haan","han","ha","ji","nahi","nahin","na","n/a","y","n","not needed","nope","bilkul","theek hai","thik hai","accha","acha","done","ready","asap","soon","jaldi","kal","aaj","free","paid","online","offline","both","all","same","new","old"]);
+var NON_ANSWER_RE = /^(tbd|tbc|later|baad me|baad mein|pata nahi|nahi pata|maloom nahi|idk|dunno|don'?t know|do not know|no idea|not sure|unsure|maybe|whatever|anything|something|kuch bhi|jo bhi|you decide|your choice|up to you|aap decide( karo)?|decide later|not decided|yet to decide|to be (decided|confirmed)|will (tell|confirm|decide)|confirm later|tell later|batata hu|bata dunga|bata dungi|confirm karke batata|as discussed|same as (before|above)|ditto|placeholder|dummy|sample text|your (text|answer)|insert here|client answer|ask (the )?client|check later|see later|pending|awaited|waiting|no info|not given|not shared|unknown|blank|empty|nil|null|undefined|none given)\b/;
+function isQualityAnswer(raw){
+  var text = String(raw == null ? "" : raw).trim().replace(/\s+/g, " ");
+  if (!text) return false;
+  var low = text.toLowerCase().replace(/[.!?]+$/, "").trim();
+  if (SHORT_OK_ANSWERS.has(low)) return true;
+  /* A real message in Devanagari / another Indic script counts. */
+  var nonLatin = (text.match(/[\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0B80-\u0BFF\u0C00-\u0C7F\u0D00-\u0D7F]/g) || []).length;
+  if (nonLatin >= 2 && !/^(.)\1+$/.test(text.replace(/\s/g, ""))) return true;
+  /* Contact / link / date / price / time answers count as-is. */
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return true;
+  if (/(https?:\/\/|www\.)[^\s]+/i.test(text) || /\b[a-z0-9-]+\.(com|in|io|co|net|org|app|dev)\b/i.test(text)) return true;
+  if (/(\+?\d[\d\s-]{7,}\d)/.test(text.replace(/[^\d+\s-]/g, " ")) &&
+      (text.replace(/\D/g, "").length >= 10)) return true; /* phone */
+  if (/\b\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?\b/.test(text)) return true;
+  if (/\b\d{1,2}\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(text) ||
+      /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+\d/i.test(text)) return true;
+  if (/(₹|rs\.?|inr|\$)\s*[\d,]+/i.test(text) ||
+      /\b\d[\d,]*\s*(k|hazaar|hazar|lakh|crore|rupees|rupay|rupaye|\/-)\b/i.test(text)) return true;
+  if (/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(text) ||
+      /\b\d{1,2}:\d{2}\b/.test(text)) return true;
+  if (NON_ANSWER_RE.test(low)) return false;
+  if (/\b(baad me|baad mein|pata nahi|nahi pata|maloom nahi|nahi maloom|batata hu|bata dunga|bata dungi|will (tell|confirm|decide)|confirm later|decide later|not decided|you decide|kuch bhi|jo bhi|as discussed|same as before)\b/.test(low))
+    return false; /* deferral anywhere in the answer */
+  if (/^[^a-z0-9]+$/i.test(text)) return false;          /* "...", "---" */
+  if (/^(.)\1+$/.test(low.replace(/\s/g, ""))) return false; /* aaaa, 111 */
+  var tokens = tokenize(text);
+  if (!tokens.length){
+    /* Bare number: a count/year/price fragment counts; sequences and
+       repeated digits ("123", "111") do not. */
+    var digits = text.replace(/[^\d]/g, "");
+    if (!digits || digits.length !== text.replace(/[\s,.]/g, "").length) return false;
+    if (/^(0123|123|1234|12345|4321|9876)$/.test(digits)) return false;
+    return true;
+  }
+  if (tokens.every(function(w){ return JUNK_ANSWER_WORDS.has(w); })) return false;
+  if (tokens.length === 1){
+    var w = tokens[0];
+    if (JUNK_ANSWER_WORDS.has(w)) return false;
+    if (isKnownWord(w)) return true;
+    /* A capitalised single token is a name/brand ("Zomato", "CRED")
+       unless it is a keyboard walk ("Asdf", "Qwer"). */
+    if (/^[A-Z]/.test(text) && w.length >= 3 && !hasKeyboardWalk(w) &&
+        !/(.)\1\1/.test(w)) return true;
+    return w.length >= 4 && plausibleWord(w);
+  }
+  var plausible = 0, meaningful = {};
+  tokens.forEach(function(w){
+    if (plausibleWord(w) && !JUNK_ANSWER_WORDS.has(w)) plausible++;
+    if (plausibleWord(w) && !STOP.has(w) && !JUNK_ANSWER_WORDS.has(w) &&
+        (isKnownWord(w) || w.length >= 4)) meaningful[w] = true;
+  });
+  var unique = {};
+  tokens.forEach(function(w){ unique[w] = true; });
+  if (Object.keys(unique).length === 1 && !isKnownWord(tokens[0]))
+    return false;                                        /* blah blah blah */
+  return Object.keys(meaningful).length >= 1 &&
+         plausible / tokens.length >= 0.5;
+}
+/* Records that actually count: quality answers only, and the same
+   non-trivial answer pasted into a 3rd+ question stops counting
+   (yes/no/none/dates/prices may legitimately repeat). */
+function qualityAnswerRecords(records){
+  var seen = {}, out = [];
+  (records || []).forEach(function(r){
+    if (!r || !isQualityAnswer(r.answer)) return;
+    var norm = String(r.answer).trim().toLowerCase().replace(/\s+/g, " ");
+    var repeatOk = SHORT_OK_ANSWERS.has(norm) || /^[\d\s,.\/\-₹$]+$/.test(norm);
+    seen[norm] = (seen[norm] || 0) + 1;
+    if (!repeatOk && seen[norm] > 2) return;
+    out.push(r);
+  });
+  return out;
+}
+function qualityAnswerCount(){
+  return qualityAnswerRecords(state.answerRecords).length;
+}
+var JUNK_ANSWER_MSG = "That looks like placeholder text, not the client's answer — " +
+  "it doesn't count toward clarity. Type the real answer (a date, price, colour or yes/no counts).";
 
 /* ============ State ============ */
 var state = {
@@ -934,7 +1022,8 @@ function renderXray(){
 
 /* ============ Clarity /100 (PPT slide 5) ============ */
 function essentialValue(key){
-  if (state.answers[key]) return state.answers[key];
+  if (state.answers[key] && isQualityAnswer(state.answers[key]))
+    return state.answers[key];
   if (state.known[key]) return state.known[key];
   return "";
 }
@@ -949,14 +1038,27 @@ function essentialKnown(key){
    earn partial credit, ticked vague/abusive/typo words keep half their
    penalty, and ticks alone can never push clarity over the build gate —
    the gate needs real answers (or a brief that was already clear). */
+function itemAnswerRecord(it){
+  if (!it) return null;
+  var nq = normQuestion(it.q || "");
+  var found = null;
+  (state.answerRecords || []).forEach(function(r){
+    if ((it.key && r.key === it.key) ||
+        (nq && normQuestion(r.q) === nq)) found = r;
+  });
+  return found;
+}
 function itemAnswered(it){
   if (!it) return false;
   if (it.key && essentialValue(it.key)) return true;
-  var nq = normQuestion(it.q || "");
-  return (state.answerRecords || []).some(function(r){
-    return (it.key && r.key === it.key) ||
-           (nq && normQuestion(r.q) === nq);
-  });
+  var rec = itemAnswerRecord(it);
+  return !!rec && qualityAnswerRecords(state.answerRecords).indexOf(rec) !== -1;
+}
+/* Ticked only because a junk answer was saved against it: that tick
+   earns no clarity credit at all (unlike a deliberate manual tick). */
+function itemHasJunkAnswer(it){
+  var rec = itemAnswerRecord(it);
+  return !!rec && !itemAnswered(it);
 }
 function computeClarity(ignoreTicks){
   var all = state.items.confirmed.concat(state.items.unclear, state.items.missing);
@@ -965,18 +1067,20 @@ function computeClarity(ignoreTicks){
   var essentialScore = 0;
   ESSENTIALS.forEach(function(key){
     if (essentialValue(key)) essentialScore += 1;
-    else if (!ignoreTicks && state.items.confirmed.concat(state.items.unclear, state.items.missing)
-        .some(function(i){ return i.key === key && i.done; }))
-      essentialScore += itemAnswered(
-        state.items.confirmed.concat(state.items.unclear, state.items.missing)
-          .filter(function(i){ return i.key === key && i.done; })[0]) ? 1 : 0.35;
+    else if (!ignoreTicks){
+      var doneItem = state.items.confirmed.concat(state.items.unclear, state.items.missing)
+        .filter(function(i){ return i.key === key && i.done; })[0];
+      if (doneItem)
+        essentialScore += itemAnswered(doneItem) ? 1
+          : itemHasJunkAnswer(doneItem) ? 0 : 0.35;
+    }
   });
   var essentialPts = 35 * essentialScore / ESSENTIALS.length;
   function penalty(prefix, per, cap){
     var n = 0;
     state.items.unclear.forEach(function(i){
       if (i.key.indexOf(prefix) !== 0) return;
-      if (!i.done || ignoreTicks) n += 1;
+      if (!i.done || ignoreTicks || itemHasJunkAnswer(i)) n += 1;
       else if (!itemAnswered(i)) n += 0.5; /* ticked, not answered: half */
     });
     return Math.min(cap, n * per);
@@ -988,7 +1092,7 @@ function computeClarity(ignoreTicks){
   /* Hard rule: if the brief on its own (ticks ignored) is below the
      gate and no client answer is on record, ticks cannot unlock it. */
   if (!ignoreTicks && score >= BUILD_GATE &&
-      !(state.answerRecords || []).length &&
+      !qualityAnswerCount() &&
       computeClarity(true) < BUILD_GATE)
     score = BUILD_GATE - 1;
   return score;
@@ -1024,7 +1128,7 @@ function answerRecordsKey(records){
 }
 function rebuildAnswersDict(){
   var dict = {};
-  state.answerRecords.forEach(function(r, i){
+  qualityAnswerRecords(state.answerRecords).forEach(function(r, i){
     dict[r.key || ("answer-" + (i + 1))] = r.answer;
   });
   state.answers = dict;
@@ -1068,12 +1172,18 @@ function changedAnswerCount(){
     });
   }catch(e){}
   var counted = {}, seen = {}, count = 0;
-  state.answerRecords.forEach(function(r){
+  qualityAnswerRecords(state.answerRecords).forEach(function(r){
     var nq = normQuestion(r.q);
     seen[nq] = r.answer;
     if (baseline[nq] !== r.answer){ counted[nq] = true; count++; }
   });
-  pendingAnswerInputs().forEach(function(pa){
+  /* Pending answers count only if they pass the quality gate, judged
+     together with the answers already on record (repeat rule). */
+  var pending = pendingAnswerInputs();
+  var qualityPending = qualityAnswerRecords(
+    state.answerRecords.concat(pending)).slice(
+      qualityAnswerRecords(state.answerRecords).length);
+  qualityPending.forEach(function(pa){
     var nq = normQuestion(pa.q);
     if (counted[nq] || seen[nq] === pa.answer || baseline[nq] === pa.answer)
       return;
@@ -1110,7 +1220,11 @@ function syncRescanBtn(){
     ? (inFlight ? "A debrief/rescan is already running"
        : "Answer at least one question above to enable Rescan")
     : "Fresh AI verdict from the original prompt + your answers";
-  note.textContent = inFlight
+  var junkPending = state.analyzed && !changed &&
+    pendingAnswerInputs().some(function(pa){ return !isQualityAnswer(pa.answer); });
+  note.textContent = junkPending
+    ? JUNK_ANSWER_MSG
+    : inFlight
     ? "AI is rescanning the original prompt + your answers \u2014 the new verdict, clarity and a fresh preview replace the old ones."
     : !state.analyzed
       ? "Debrief a brief first \u2014 then answering a question unlocks Rescan."
@@ -1131,8 +1245,11 @@ function renderAnswered(){
   box.innerHTML = '<h4 class="answered-head">Client answers on record <span>' +
     state.answerRecords.length + '</span></h4>' +
     state.answerRecords.map(function(r, i){
+      var counts = qualityAnswerRecords(state.answerRecords).indexOf(r) !== -1;
       return '<div class="answered-row"><p><span class="answered-q">' +
-        esc(r.q) + '</span></p>' +
+        esc(r.q) + '</span>' +
+        (counts ? "" : ' <span class="hint-line">— not counted toward clarity; replace with the client\'s real answer</span>') +
+        '</p>' +
         '<div class="q-answer">' +
           '<input type="text" data-edit-answer="' + i + '" value="' + esc(r.answer) +
             '" aria-label="Edit answer: ' + esc(r.q) + '">' +
@@ -1165,6 +1282,13 @@ function saveEditedAnswer(i){
   var val = inp.value.trim();
   if (!val){ toast("Type the client's answer first."); inp.focus(); return; }
   if (val === rec.answer){ toast("That answer is unchanged."); return; }
+  var trial = state.answerRecords.map(function(r, j){
+    return j === i ? {key:r.key, q:r.q, answer:val} : r;
+  });
+  if (!isQualityAnswer(val) ||
+      qualityAnswerRecords(trial).indexOf(trial[i]) === -1){
+    toast(JUNK_ANSWER_MSG); inp.focus(); inp.select(); return;
+  }
   rec.answer = val;
   rebuildAnswersDict();
   state.approved = false;
@@ -1180,7 +1304,7 @@ function saveEditedAnswer(i){
    question first; by key only when exactly one item carries that key. */
 function markAnsweredItems(){
   var all = state.items.unclear.concat(state.items.missing);
-  state.answerRecords.forEach(function(r){
+  qualityAnswerRecords(state.answerRecords).forEach(function(r){
     var nq = normQuestion(r.q);
     var targets = all.filter(function(i){ return normQuestion(i.q) === nq; });
     if (!targets.length && r.key){
@@ -1195,9 +1319,12 @@ function markAnsweredItems(){
 }
 function collectPendingAnswers(){
   var pending = pendingAnswerInputs();
-  pending.forEach(function(pa){ recordAnswer(pa.key, pa.q, pa.answer); });
-  if (pending.length) markAnsweredItems();
-  return pending.length;
+  var qualityPending = qualityAnswerRecords(
+    state.answerRecords.concat(pending)).slice(
+      qualityAnswerRecords(state.answerRecords).length);
+  qualityPending.forEach(function(pa){ recordAnswer(pa.key, pa.q, pa.answer); });
+  if (qualityPending.length) markAnsweredItems();
+  return qualityPending.length;
 }
 function rescanVerdict(){
   if (typeof analyseInFlight !== "undefined" && analyseInFlight){
@@ -1211,15 +1338,17 @@ function rescanVerdict(){
   var prevClarity = state.clarity;
   if (prevClarity === null) prevClarity = computeClarity();
   collectPendingAnswers();
-  if (!state.answerRecords.length || !changedAnswerCount()){
+  if (!qualityAnswerCount() || !changedAnswerCount()){
     syncRescanBtn();
-    toast("Answer at least one question first \u2014 then Rescan unlocks.");
+    toast(pendingAnswerInputs().length
+      ? JUNK_ANSWER_MSG
+      : "Answer at least one question first \u2014 then Rescan unlocks.");
     return;
   }
   var original = state.originalBriefText || state.briefText;
   var lines = [original, "", "---",
     "Client answers to BriefReady's questions (new information from the client \u2014 the questions are BriefReady's, the answers are the client's own words; treat each answer as a confirmed client statement and re-score the verdict and clarity with this new info included):"];
-  state.answerRecords.forEach(function(r, i){
+  qualityAnswerRecords(state.answerRecords).forEach(function(r, i){
     lines.push("Q" + (i + 1) + ": " + r.q);
     lines.push("A" + (i + 1) + " (client answer): " + r.answer);
   });
@@ -1227,7 +1356,7 @@ function rescanVerdict(){
     textOverride: lines.join("\n"),
     isRescan: true,
     prevClarity: prevClarity,
-    answerCount: state.answerRecords.length,
+    answerCount: qualityAnswerCount(),
     expectedBrief: $("brief").value.trim()
   });
 }
@@ -1289,6 +1418,14 @@ function saveAnswer(id){
   if (!val){ toast("Type the client's answer first."); if (inp) inp.focus(); return; }
   var it = findItem(id);
   if (!it) return;
+  var trialRec = {key:it.key || "", q:it.q || it.text, answer:val};
+  if (!isQualityAnswer(val) ||
+      qualityAnswerRecords(state.answerRecords.concat([trialRec]))
+        .indexOf(trialRec) === -1){
+    toast(JUNK_ANSWER_MSG);
+    if (inp){ inp.focus(); inp.select(); }
+    return;
+  }
   recordAnswer(it.key || "", it.q || it.text, val);
   it.done = true;
   state.approved = false;
@@ -1495,7 +1632,7 @@ function buildPalette(variant){
 function confirmedPool(){
   var parts = state.items.confirmed.filter(function(i){ return !i.rejected; }).map(function(i){ return i.text; });
   state.items.unclear.concat(state.items.missing).forEach(function(i){
-    if (!i.done) return;
+    if (!i.done || itemHasJunkAnswer(i)) return;
     /* Item text only, never the question: its options ("menu only, table
        booking…") are not facts. A "no" answer confirms nothing either. */
     var ans = state.answers[i.key || ("item-" + i.id)] || "";
@@ -1740,7 +1877,9 @@ function renderPreviewPopup(){
                 ? " " + (p.meta.referencesUsed > 1
                     ? p.meta.referencesUsed + " reference sites’ section blocks recreated as inspiration."
                     : "Reference section blocks recreated with blank image boxes.") : "") +
-              (p.savedToBriefs ? " Saved with this brief in Saved briefs below, on this device only." : ""))
+              (p.savedToBriefs
+                ? " Saved with this brief on this device only — you can close this popup and reopen the preview anytime from Saved briefs below (See preview)."
+                : " Keep this tab open to reopen it — this preview could not be saved on this device."))
         : p.blocked
           ? (p.error || PROPER_PROMPT_MSG)
           : ((p.error || "The preview request failed.") +
@@ -2331,7 +2470,7 @@ function previewBriefPayload(prepared){
       "unless the brief says so — use dashed placeholders instead."
   };
 }
-/* Preview gate (v61): a preview is designed ONLY from the brief text
+/* Preview gate (v62): a preview is designed ONLY from the brief text
    in the box (+ its confirmed facts, client answers and references).
    Empty/gibberish text, or a debrief with no confirmed content, gets
    NO /api/preview call — references/attachments alone never trigger
@@ -2351,9 +2490,7 @@ function previewBlockReason(){
   var knownFacts = Object.keys(state.known || {}).filter(function(k){
     return String(state.known[k] || "").trim();
   }).length;
-  var answers = (state.answerRecords || []).filter(function(r){
-    return r && String(r.answer || "").trim();
-  }).length;
+  var answers = qualityAnswerCount();
   if (!confirmed && !knownFacts && !answers)
     return "No preview yet — this brief has no confirmed facts to design " +
       "from. Please use a proper prompt / client message with real details " +
@@ -2582,6 +2719,12 @@ if (previewPopupCloseEl)
   previewPopupCloseEl.addEventListener("click", function(){
     previewPopupDismissedKey = previewPopupKey();
     renderPreviewPopup();
+    var p = previewState();
+    toast(p.status === "ready" && p.savedToBriefs
+      ? "Preview popup closed — reopen it anytime from Saved briefs below (See preview)."
+      : p.status === "loading"
+        ? "Popup hidden — it will reappear here when the preview is ready."
+        : "Preview popup closed.");
   });
 
 /* ============ 4. QA checklist: drag, reorder, readiness ============ */
@@ -3397,7 +3540,7 @@ function buildCorrected(arch, variant){
     lines.push("");
     lines.push("Explicitly rejected by the client (do NOT include): " + state.rejected.join(", ") + ".");
   }
-  var answeredRecords = (state.answerRecords || []).filter(function(r){
+  var answeredRecords = qualityAnswerRecords(state.answerRecords).filter(function(r){
     return ESSENTIALS.indexOf(r.key) === -1 && r.key !== "site-type" && r.key !== "style";
   });
   if (answeredRecords.length){
@@ -3569,15 +3712,17 @@ function handoffQuestions(){
     })
     .map(function(it){
       var answer = state.answers[it.key || ("item-" + it.id)] || "";
+      if (answer && !isQualityAnswer(answer)) answer = "";
       if (!answer){
-        var rec = (state.answerRecords || []).filter(function(r){
+        var rec = qualityAnswerRecords(state.answerRecords).filter(function(r){
           return normQuestion(r.q) === normQuestion(it.q);
         })[0];
         if (rec) answer = rec.answer;
       }
       return {question:it.q, priority:it.priority === "must" ? "must" : "should",
               about:it.text || "", evidence:it.quote || "",
-              answered:!!answer || !!it.done, answer:answer};
+              answered:!!answer || (!!it.done && !itemHasJunkAnswer(it)),
+              answer:answer};
     });
 }
 function handoffData(){
@@ -4469,8 +4614,6 @@ function downloadBlueprint(){
       ? "DRAFT blueprint downloaded — clarity below " + BUILD_GATE + "/100. No clarity, no build."
       : "Blueprint downloaded — DESIGN-BLUEPRINT.md");
   }catch(err){
-    if (window.console && console.warn)
-      console.warn("[BriefReady] blueprint failed", err);
     toast("Blueprint couldn't be built in this browser — download the handoff pack instead.");
   }
 }
@@ -4676,8 +4819,6 @@ function downloadHandoffPack(){
       ? "DRAFT handoff pack downloaded — clarity below " + BUILD_GATE + "/100. No clarity, no build."
       : "Handoff pack downloaded — briefready-handoff.zip");
   }catch(err){
-    if (window.console && console.warn)
-      console.warn("[BriefReady] handoff pack failed", err);
     toast("Handoff pack couldn't be built in this browser — copy the prompt instead.");
   }
 }
@@ -5683,10 +5824,11 @@ function applyTheme(pref, save){
   updateThemeStatus(pref);
 }
 function updateThemeStatus(pref){
-  var eff = effectiveTheme(pref);
-  $("themePrefNote").textContent = themeSaveFailed
-    ? "this session only"
-    : (pref === "system" ? eff : pref);
+  var sel = $("themeSel");
+  if (!sel) return;
+  sel.title = "Theme: " + pref +
+    (pref === "system" ? " (currently " + effectiveTheme(pref) + ")" : "") +
+    (themeSaveFailed ? " — this session only" : "");
 }
 $("themeSel").addEventListener("change", function(){
   applyTheme(this.value, true);
@@ -7087,7 +7229,6 @@ $("brief").addEventListener("input", function(){
     if (!$("brief").value.trim() && state.analyzed) resetAnalysisToEmpty();
     else scheduleNewEntryCheck("brief");
   } catch (err) {
-    if (window.console && console.warn) console.warn("[BriefReady] brief input handler error; counter fallback kept typing usable.", err);
     var text = $("brief").value || "";
     var words = text.trim() ? text.trim().split(/\s+/).length : 0;
     var count = $("charCount");
@@ -7134,9 +7275,7 @@ document.addEventListener("keydown", function(e){
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   var ready = false, entered = false, leaving = false, readyTimer = null;
 
-  function warn(msg, err){
-    if (window.console && console.warn) console.warn("[BriefReady] " + msg, err || "");
-  }
+  function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
   function setAppInert(on){
     appParts.forEach(function(el){
       if (!el) return;
