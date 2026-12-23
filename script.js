@@ -1,4 +1,3 @@
-
 "use strict";
 /* ============ Data: archetypes, variants, demo prompts ============ */
 var ARCHETYPES = {
@@ -1984,6 +1983,9 @@ function requestAiPreview(opts){
     state.layoutComp = ((state.layoutComp || 0) + 1) % LAYOUT_COMPS.length;
     state.lastLayoutComp = state.layoutComp;
     persistLayoutComp(state.layoutComp, state.runCount || 0);
+    /* Corrected prompt's design point-outs name this architecture —
+       reprint it so prompt, preview and handoff never disagree. */
+    if (typeof refreshCorrected === "function") refreshCorrected();
   }
   if (opts.auto) p.redesigns = 0;
   state.previewStale = false;
@@ -2624,6 +2626,278 @@ function blank(key, label){
   var v = essentialValue(key);
   return v ? v : "[" + label + ": ?]";
 }
+/* ============ Design point-outs in the corrected prompt — v56 =======
+   The corrected prompt alone must let a reader picture the site, not
+   just read facts: architecture/layout name, nav + hero style, the
+   sections top-to-bottom with how each looks, colour usage per
+   section, type/spacing direction, component look and reference
+   patterns — then pointers to preview.html (exact look) and
+   DESIGN-BLUEPRINT.md (build order). Same section order as blueprint
+   §3 (bpSections), same architecture the preview was sent
+   (state.layoutComp), colours only the ones the client named; every
+   design default is labelled suggested/to-confirm, never a fact. */
+var ARCH_VISUALS = {
+  "editorial":{nav:"newspaper masthead — brand centred in a serif face between thin rules, nav as one centred row of small-caps links under it (no white bar box)",
+    hero:"large serif headline + standfirst line, then one wide image/placeholder band",
+    items:"numbered editorial list rows (01, 02, 03…) with hairline dividers, name left, detail/price right — not boxes"},
+  "dark-immersive":{nav:"transparent nav overlaid on the dark hero — brand + links in light text, no white bar",
+    hero:"full-bleed dark hero filling the width, oversized type over it",
+    items:"alternating full-width bands (image side swaps each row), each band a different tint — not a card grid"},
+  "side-rail":{nav:"fixed left sidebar rail — brand at the top, nav links stacked vertically, contact/CTA at the bottom of the rail; content column offset to the right",
+    hero:"compact intro block at the top of the content column, not full-screen",
+    items:"stacked wide rows in the content column, thumbnail left, text right"},
+  "poster":{nav:"slim accent-coloured top strip — brand left, one CTA right (not a white nav)",
+    hero:"huge multi-line headline filling the width, thick borders and hard shadows",
+    items:"index/table list with bold row numbers, uppercase names and ruled lines — not rounded boxes"},
+  "boutique":{nav:"floating pill nav — centred rounded-full bar with soft shadow over the hero, brand inside the pill",
+    hero:"airy centred hero with generous whitespace, refined serif/sans pairing",
+    items:"large alternating editorial rows (image left/text right, then swapped), one per row — not a grid"},
+  "catalogue":{nav:"solid brand-colour header band (brand + search/CTA inside it), category links in a second darker strip under it — no white nav",
+    hero:"compact hero strip under the header band",
+    items:"dense list rows — small square thumbnail, name + one-line detail, price/action at the right edge, tight dividers"},
+  "split":{nav:"minimal nav links overlaid top-right only — no full nav bar",
+    hero:"split screen — left half solid colour with headline + CTA, right half image/placeholder",
+    items:"zigzag sections alternating colour panels and image panels down the page"},
+  "bottom-nav":{nav:"slim top brand row (brand left, one action right) + sticky bottom navigation bar with 4–5 labelled items",
+    hero:"bold headline block with a large rounded image card",
+    items:"horizontal scroll-snap rail of tall cards — a rail, not a wrapped grid"}
+};
+function designPointOuts(arch, variant){
+  var lines = [];
+  var compIdx = ((state.layoutComp || 0) % LAYOUT_COMPS.length +
+    LAYOUT_COMPS.length) % LAYOUT_COMPS.length;
+  var archId = LAYOUT_COMP_IDS[compIdx], archName = layoutCompName(compIdx);
+  var vis = ARCH_VISUALS[archId] || {};
+  var d = null, sections = [], pages = [];
+  try{
+    d = handoffData();
+    sections = bpSections(d);
+    pages = bpPages(d);
+  }catch(e){ /* point-outs still print from state alone */ }
+  var focus = state.focusPoints || [];
+  var confirmedText = state.items.confirmed
+    .filter(function(i){ return !i.rejected; })
+    .map(function(i){ return i.text; }).join(" · ");
+  var scanText = ((state.briefText || "") + " " + confirmedText).toLowerCase();
+  var marqueeAsked = (typeof promptWantsRolling === "function" &&
+    promptWantsRolling(state.briefText || "")) ||
+    /rolling text|marquee|scrolling text/.test(scanText) ||
+    (typeof refs !== "undefined" && refs.some(function(r){
+      return (r.tags || []).indexOf("rolling-text") !== -1 ||
+        (r.profile && r.styleApplied &&
+         (r.profile.patterns || []).indexOf("rolling-text") !== -1);
+    }));
+
+  /* Colour roles from named colours only (suggested — confirm shades).
+     Dark direction / near-black named colour = dark ground with the
+     saturated colour as primary (black ground, yellow buttons), else
+     lightest = background, saturated = primary, darkest = text. */
+  var colours = parseColours(String(state.briefText || "").split(
+      (state.known && state.known.title) || "\u0000").join(" ") +
+    " " + ((state.answers || {})["style"] || ""));
+  function saturation(hex){
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+    if (!m) return 0;
+    var n = parseInt(m[1], 16);
+    return Math.max((n >> 16) & 255, (n >> 8) & 255, n & 255) -
+           Math.min((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  }
+  var roleOf = {}, bgName = "", primaryName = "", inkName = "";
+  if (colours.length === 1){
+    primaryName = colours[0].name;
+    roleOf[primaryName] = "primary — nav band, hero ground, buttons, accents (tints/shades of this hue only)";
+  } else if (colours.length > 1){
+    var byLight = colours.slice().sort(function(a, b){
+      return bpLuminance(b.hex) - bpLuminance(a.hex); });
+    var lightest = byLight[0], darkest = byLight[byLight.length - 1];
+    var saturated = colours.slice().sort(function(a, b){
+      return saturation(b.hex) - saturation(a.hex); })[0];
+    var darkGround = variant === "Dark" || bpLuminance(darkest.hex) < 0.12;
+    if (darkGround){
+      bgName = darkest.name;
+      roleOf[bgName] = "background / hero ground";
+      primaryName = (saturated.name !== bgName ? saturated : lightest).name;
+      roleOf[primaryName] = "primary — buttons, highlights, nav accents, section bands";
+      inkName = lightest.name !== primaryName && lightest.name !== bgName
+        ? lightest.name : "";
+      if (inkName) roleOf[inkName] = "text / light surfaces";
+    } else {
+      bgName = lightest.name;
+      roleOf[bgName] = "background / base";
+      primaryName = (saturated.name !== bgName ? saturated : darkest).name;
+      roleOf[primaryName] = "primary — nav band, buttons, links, highlights";
+      inkName = darkest.name !== primaryName && darkest.name !== bgName
+        ? darkest.name : "";
+      if (inkName) roleOf[inkName] = "text / ink, footer ground";
+    }
+    colours.forEach(function(c){
+      if (!roleOf[c.name])
+        roleOf[c.name] = "secondary — supporting section bands, borders, badges";
+    });
+  }
+  function bandFor(i){
+    if (!colours.length) return "neutral placeholder tone (palette to confirm)";
+    if (i % 2 === 0)
+      return (bgName || primaryName) + " ground";
+    var alt = colours.filter(function(c){
+      return c.name !== bgName && c.name !== inkName; })[0];
+    return "a tint/shade band of " + (alt ? alt.name : primaryName) +
+      " so it reads as its own block";
+  }
+
+  lines.push("How it should look (design point-outs — picture this):");
+  lines.push("- Layout architecture: " + archName + " (" + archId + ")" +
+    (state.layoutRun ? ", preview run #" + state.layoutRun : "") +
+    " — this run's structure. Nav, hero and item presentation below follow it, not a generic template." +
+    (marqueeAsked
+      ? " A rolling strap/marquee appears only because the brief/reference asked for it."
+      : " No rolling strap/marquee (never asked for), and no plain white nav bar + uniform product-box grid default."));
+  lines.push(pages.length
+    ? "- Pages / nav order: " + pages.join(" · ") + " — nav shows these pages in this order."
+    : "- Pages: not confirmed — design as one page; nav anchors jump to each section below until the client names pages.");
+  var action = /free trial|trial booking/.test(scanText) ? "Book free trial"
+    : /booking|book\b|reservation|appointment/.test(scanText) ? "Book now"
+    : /shop|cart|checkout|buy/.test(scanText) ? "Shop now"
+    : /contact|whatsapp|call/.test(scanText) ? "Contact"
+    : "[primary button label: ?]";
+  lines.push("- Nav: " + (vis.nav || "header with logo + page links") +
+    ". Logo: " + blank("logo", "Logo") +
+    " in the nav (actual attached logo if sent, never a placeholder box when provided). Primary action button: " +
+    action + (primaryName ? ", in " + primaryName : "") + ".");
+  var heroLead = focus.length
+    ? "leads with the focus point — " + focus.map(function(f){
+        return f.label; }).join(" · ") + " — largest visual weight on the first screen"
+    : "headline = " + blank("title", "Title") + " + purpose line (" +
+      blank("purpose", "Purpose") + ")";
+  lines.push("- Hero: " + (vis.hero || "headline + supporting line + primary button") +
+    "; it " + heroLead + ".");
+
+  lines.push("- Sections, top to bottom:");
+  var n = 0;
+  function sectionLine(name, desc){
+    n++;
+    lines.push("  " + n + ". " + name + " — " + desc);
+  }
+  sectionLine("Header / nav", (vis.nav || "logo + links") +
+    (primaryName ? "; " + primaryName + " carries the primary action" : "") + ".");
+  sectionLine("Hero", (vis.hero || "headline block") + "; " + heroLead +
+    "; ground: " + bandFor(0) + ".");
+  if (sections.length){
+    sections.forEach(function(s, i){
+      sectionLine(s.name, s.items.join("; ") + ". Looks like: " +
+        s.comp.charAt(0).toLowerCase() + s.comp.slice(1) +
+        "; ground: " + bandFor(i + 1) + ".");
+    });
+  } else {
+    sectionLine("Content sections", "to confirm — the brief confirms no content sections yet; ask what the page must show before designing blocks.");
+  }
+  if (state.approved && (state.addedSuggestions || []).length){
+    sectionLine("Accepted suggestions", state.addedSuggestions.map(function(sug){
+      return sug.title; }).join(" · ") +
+      " — slotted into the sections above (banner under header, strip after hero, form near top + bottom, as each describes).");
+  }
+  sectionLine("Footer", "contact + hours if confirmed, else labelled placeholders" +
+    (inkName ? "; ground returns to " + inkName : bgName ? "; ground returns to " + bgName : "") + ".");
+
+  if (colours.length){
+    lines.push("- Colour usage per section (suggested roles — confirm exact shades with the client; only these hues + tints/shades): " +
+      colours.map(function(c){ return c.name + " = " + roleOf[c.name]; }).join("; ") +
+      ". Nav and hero sit on " + (bgName || primaryName) +
+      ", buttons/highlights in " + primaryName +
+      ", content sections alternate " + bandFor(0) + " with " + bandFor(1) +
+      ", footer on " + (inkName || bgName || primaryName) +
+      ". Every named colour must visibly appear — none dropped, none added.");
+  } else {
+    var refColours = [];
+    try{
+      (typeof refs !== "undefined" ? refs : []).forEach(function(r){
+        if (r.profile && r.styleApplied && r.profile.colors &&
+            (r.tags || []).indexOf("not-colour") === -1)
+          r.profile.colors.forEach(function(hx){
+            if (refColours.indexOf(hx) === -1) refColours.push(hx); });
+      });
+    }catch(e){ /* references are inspiration only */ }
+    lines.push(refColours.length
+      ? "- Colour usage: no colours named by the client — reference-inspired palette only (inspiration, confirm before use): " +
+        refColours.join(", ") + ". Do not present it as the client's brand palette."
+      : "- Colour usage: [Colours: ?] — no palette confirmed; neutral placeholder tones only, do not invent brand colours.");
+  }
+
+  var typeByVariant = {
+    "Minimal":"clean sans throughout, generous whitespace, quiet weights",
+    "Bold":"heavy display sans, oversized headlines, tight leading",
+    "Editorial":"serif display headlines + clean sans body, magazine rhythm",
+    "Playful":"rounded friendly sans, soft weights, lively sizes",
+    "Corporate":"neutral professional sans, restrained scale, clear hierarchy",
+    "Dark":"high-contrast type on dark ground, bright accent for actions"
+  };
+  var fontWords = ["serif", "sans-serif", "sans serif", "handwritten",
+    "bold headline", "big headline", "oversized", "monospace"]
+    .filter(function(w){ return scanText.indexOf(w) !== -1; });
+  lines.push("- Type & spacing: " +
+    (fontWords.length ? "client asked for " + fontWords.join(", ") + " — honour that first; " : "") +
+    (typeByVariant[variant] ||
+      "style direction to confirm — keep type neutral until the client picks a reference") +
+    (variant && variant !== "to be confirmed"
+      ? " (" + variant + " direction, suggested — confirm)" : "") +
+    ". Suggested scale: H1 40–64px · H2 28–36px · body 16–18px, line-height ~1.5. " +
+    "Content max-width ~1200px, side padding 20px mobile / 40px+ desktop, section spacing 64–96px desktop / 40–56px mobile, one idea per section. " +
+    "Mobile: single column, nav collapses to a menu button (bottom-nav architecture keeps its bottom bar), tap targets ≥44px, no sideways scrolling, focus point stays first.");
+
+  var compList = sections.map(function(s){ return s.comp; });
+  lines.push("- Component look: items present as " +
+    (vis.items || "rows/cards matching the architecture") + "." +
+    (compList.length ? " Build: " + compList.join("; ") + "." : "") +
+    " Buttons are solid " + (primaryName || "primary-colour") +
+    " with a clear label; missing photos, prices or copy stay as labelled dashed placeholders ([LOGO], [PRICE: ?]) — no stock photos, no invented offers, prices or reviews.");
+
+  var refPatterns = [], refNotes = [];
+  try{
+    (typeof refs !== "undefined" ? refs : []).forEach(function(r){
+      var tagged = (r.tags || []).length || r.note ||
+        (r.profile && r.styleApplied) || r.imageStyleApplied;
+      if (!tagged) return;
+      var bits = [];
+      (r.tags || []).forEach(function(t){
+        bits.push(REF_TAG_LABELS[t] ||
+          (t === "fetch-style" ? "fetch & recreate: this style" : t)); });
+      if (r.profile && r.styleApplied){
+        var p = r.profile;
+        if (p.patterns && p.patterns.length)
+          bits.push("patterns: " + p.patterns.map(patternLabel).join(", "));
+        if (p.layoutHints && p.layoutHints.length &&
+            (r.tags || []).indexOf("not-layout") === -1)
+          bits.push("layout hints: " + p.layoutHints.join(", "));
+        if (p.headlineWeight || p.headlineScale)
+          bits.push("headline" + (p.headlineWeight ? " weight " + p.headlineWeight : "") +
+            (p.headlineScale ? ", scale ×" + p.headlineScale : ""));
+        if (p.fonts && p.fonts.length)
+          bits.push("type like " + p.fonts.join(", ") + " (generic equivalent)");
+      }
+      if (bits.length)
+        refNotes.push((r.name || r.title || r.host || r.url || "reference") +
+          " — " + bits.join("; "));
+    });
+  }catch(e){ /* references are inspiration only */ }
+  var motions = [
+    [/animat/, "animation as asked"], [/popup|pop-up/, "popups as asked"],
+    [/slider|carousel|slideshow/, "slider/carousel as asked"],
+    [/parallax/, "parallax as asked"], [/hover/, "hover effects as asked"],
+    [/video/, "video as asked"]
+  ].filter(function(m){ return m[0].test(scanText); })
+   .map(function(m){ return m[1]; });
+  if (marqueeAsked) motions.unshift("rolling/marquee text as asked");
+  lines.push(refNotes.length
+    ? "- Reference patterns to recreate generically (inspiration only — copy only what is tagged, never their photos, brands, copy or offers): " +
+      refNotes.join(" | ") + "."
+    : "- Reference patterns: none applied — design from the architecture above; do not copy any reference site's layout, colours or content.");
+  lines.push("- Motion: " + (motions.length
+    ? motions.join("; ") + " — smooth on mobile, never blocking content"
+    : "none requested — minimal motion only (gentle reveal on scroll at most), confirm before adding effects") +
+    "; transitions 200–300ms ease, honour prefers-reduced-motion.");
+  lines.push("Exact look: see preview.html; build order: DESIGN-BLUEPRINT.md");
+  return lines;
+}
 function buildCorrected(arch, variant){
   var lines = [];
   lines.push(state.approved
@@ -2639,7 +2913,9 @@ function buildCorrected(arch, variant){
     : "Style direction (detected suggestion, please confirm): ") + variant + ".");
   lines.push("Preview: designed fresh by AI for this run" +
     (state.layoutRun ? " (run #" + state.layoutRun + ")" : "") +
-    " — no saved template, a new design on every debrief. Please confirm the direction.");
+    " — architecture: " + layoutCompName(state.layoutComp || 0) +
+    " — no saved template, a new design on every debrief. " +
+    "How it should look is spelled out in the design point-outs below; please confirm the direction.");
   var promptColours = parseColours(state.briefText);
   lines.push(promptColours.length
     ? "Colours (named by the client — use ONLY these, plus their tints/shades): " +
@@ -2729,6 +3005,15 @@ function buildCorrected(arch, variant){
       lines.push("- " + sug.title + " — " + sug.detail);
     });
   }
+  lines.push("");
+  try{
+    designPointOuts(arch, variant).forEach(function(l){ lines.push(l); });
+  }catch(e){
+    lines.push("How it should look (design point-outs — picture this):");
+    lines.push("- Layout architecture: " + layoutCompName(state.layoutComp || 0) +
+      " — nav, hero and sections follow this structure, not a generic template.");
+    lines.push("Exact look: see preview.html; build order: DESIGN-BLUEPRINT.md");
+  }
   var open = openQuestions();
   if (open.length){
     lines.push("");
@@ -2748,7 +3033,7 @@ function refreshCorrected(){
 function toMarkdown(plain){
   return plain.split("\n").map(function(line){
     if (/^(✓ Client approved|DRAFT)/.test(line)) return "# " + line;
-    if (/^(Confirmed requirements|Client answers|Accepted suggestions|References \(|Open questions|Original brief)/.test(line))
+    if (/^(Confirmed requirements|Focus points|Client answers|Accepted suggestions|References \(|How it should look|Open questions|Original brief)/.test(line))
       return "\n## " + line.replace(/:$/,"");
     return line;
   }).join("\n").replace(/\n{3,}/g, "\n\n");
@@ -2890,6 +3175,10 @@ function handoffData(){
       .map(function(sug){ return {title:sug.title, detail:sug.detail}; }),
     references:refsOut,
     blueprintFile:"DESIGN-BLUEPRINT.md",
+    layoutArchitecture:{id:LAYOUT_COMP_IDS[((state.layoutComp || 0) %
+        LAYOUT_COMPS.length + LAYOUT_COMPS.length) % LAYOUT_COMPS.length],
+      name:layoutCompName(state.layoutComp || 0),
+      runNo:state.layoutRun || null},
     coloursNamed:(typeof parseColours === "function"
       ? parseColours(String(state.briefText || "").split(
             (state.known && state.known.title) || "\u0000").join(" ") +
@@ -3063,6 +3352,11 @@ function handoffReadme(d){
   lines.push("                    focus points, questions and answers.");
   lines.push("corrected-prompt.md The clean prompt — hand this to whoever");
   lines.push("                    (or whatever AI tool) builds the site.");
+  lines.push("                    It now includes design point-outs: layout");
+  lines.push("                    architecture, nav/hero style, sections in");
+  lines.push("                    order, colour usage, type/spacing and");
+  lines.push("                    component look, so the design can be");
+  lines.push("                    pictured from the prompt alone.");
   lines.push("preview.html        " + (d.preview.included
     ? "The AI-designed preview from this debrief. Open it"
     : "Note: preview was not generated for this pack —"));
@@ -3745,6 +4039,10 @@ if (blueprintPrevEl) blueprintPrevEl.addEventListener("click", function(){
   }
 });
 function buildHandoffFiles(){
+  /* Rebuild the corrected prompt first so corrected-prompt.md always
+     carries the current design point-outs (architecture can change on
+     Redesign after the prompt was last printed). */
+  if (state.analyzed) refreshCorrected();
   var d = handoffData();
   var corrected = $("corrected").value.trim()
     ? $("corrected").value : "";

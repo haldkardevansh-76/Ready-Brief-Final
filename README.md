@@ -1,4 +1,4 @@
-# Ready-for-Brief-New — BriefReady 
+# Ready-for-Brief-New — BriefReady (new repo)
 
 Team ROCKET · CodeWarriors 2026. Paste a client's messy request; BriefReady
 separates Confirmed / Unclear / Missing, shows valid-prompt criteria, focus
@@ -75,7 +75,7 @@ first if storage fills); older entries without a saved preview say
   dead-end: browser headers → www/non-www twin → latest Wayback snapshot
   (`source:"archive"`) → brand colours from the logo palette
   (`source:"brand"`, labelled partial) → a specific blocked error with an
-  "Add screenshot instead" route. Build `20261223-refarch-v55`.
+  "Add screenshot instead" route. Build `20261223-designpointouts-v56`.
 - Preview diversity (v55): each debrief/redesign rotates one of eight
   architectures (editorial masthead + list rows, dark full-bleed + bands,
   side-rail nav, poster type + index list, floating pill nav +
@@ -86,6 +86,17 @@ first if storage fills); older entries without a saved preview say
   the brief/reference asks, no plain white nav bar, no uniform
   product-box grid unless asked, never the three together. The chosen
   architecture is named in the preview meta line.
+- Design point-outs (v56): the corrected prompt now pictures the site,
+  not just the facts — a "How it should look" block with the layout
+  architecture name, nav/hero style, sections top-to-bottom with how
+  each looks and its colour ground, colour usage per section (named
+  colours only, roles labelled suggested), type/spacing direction,
+  component look, reference patterns and motion, ending "Exact look:
+  see preview.html; build order: DESIGN-BLUEPRINT.md". Same section
+  order as the blueprint; Redesign reprints the prompt with the new
+  architecture, and the handoff pack rebuilds it before zipping so
+  `corrected-prompt.md` always matches the preview. `brief.json` also
+  carries `layoutArchitecture`.
 
 ## AI analysis (Adaption Labs)
 The model is hosted by Adaption; nothing to download/host/run yourself.
