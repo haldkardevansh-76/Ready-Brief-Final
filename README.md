@@ -1,4 +1,4 @@
-# Ready-for-Brief-New — BriefReady (new repo)
+# Ready-for-Brief-New — BriefReady 
 
 Team ROCKET · CodeWarriors 2026. Paste a client's messy request; BriefReady
 separates Confirmed / Unclear / Missing, shows valid-prompt criteria, focus
