@@ -2132,3 +2132,7 @@ body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:none}
 .error-toast-close:hover,.error-toast-close:focus-visible{background:#fff;color:#b91c1c;outline:3px solid #fecaca;outline-offset:2px}
 @media(max-width:560px){.error-toast{top:10px;padding:14px 10px 14px 12px}.error-toast-text{font-size:.98rem}}
 @media(prefers-reduced-motion:reduce){.error-toast{transition:opacity .15s;transform:translate(-50%,0)}}
+
+/* v64: 'No references yet.' empty block — match drop/input inner padding */
+.scanner .refs li.empty{padding:14px 18px;align-items:center;align-self:start;
+  min-height:0;line-height:1.45}
