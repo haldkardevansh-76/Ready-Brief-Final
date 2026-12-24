@@ -2115,3 +2115,20 @@ button:disabled{opacity:.55}
 body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:none}
 @media print{body:not(.has-debrief) #verdict,body:not(.has-debrief) #prompt{display:block}}
 .intro{display:none!important}body.intro-open{overflow:auto}
+/* v63: every error — bold, clear, pop-down from top center */
+.error-toast{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:50%;
+  transform:translate(-50%,-140%);z-index:400;display:flex;align-items:flex-start;gap:12px;
+  width:min(680px,calc(100vw - 24px));box-sizing:border-box;padding:16px 14px 16px 16px;
+  background:#b91c1c;color:#fff;border:2px solid #fecaca;border-radius:16px;
+  box-shadow:0 24px 60px rgba(127,29,29,.45);opacity:0;pointer-events:none;
+  transition:transform .32s cubic-bezier(.2,.9,.25,1.15),opacity .2s}
+.error-toast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.error-toast[hidden]{display:none}
+.error-toast-icon{flex:none;width:28px;height:28px;border-radius:50%;background:#fff;color:#b91c1c;
+  display:grid;place-items:center;font-weight:900;font-size:1.05rem;line-height:1;margin-top:1px}
+.error-toast-text{flex:1;font-weight:800;font-size:1.02rem;line-height:1.45;letter-spacing:.01em;overflow-wrap:anywhere}
+.error-toast-close{flex:none;width:36px;height:36px;min-height:36px;padding:0;border:1px solid rgba(255,255,255,.65);
+  border-radius:50%;background:transparent;color:#fff;font-size:1.35rem;font-weight:800;line-height:1;cursor:pointer}
+.error-toast-close:hover,.error-toast-close:focus-visible{background:#fff;color:#b91c1c;outline:3px solid #fecaca;outline-offset:2px}
+@media(max-width:560px){.error-toast{top:10px;padding:14px 10px 14px 12px}.error-toast-text{font-size:.98rem}}
+@media(prefers-reduced-motion:reduce){.error-toast{transition:opacity .15s;transform:translate(-50%,0)}}

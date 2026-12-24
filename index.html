@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261223-fixall-v62">
-<!-- Export cache-busting: reference style.css?v=20261223-fixall-v62 and script.js?v=20261223-fixall-v62 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261224-errortoast-v63">
+<!-- Export cache-busting: reference style.css?v=20261224-errortoast-v63 and script.js?v=20261224-errortoast-v63 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -46,7 +46,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223-fixall-v62">
+<link rel="stylesheet" href="style.css?v=20261224-errortoast-v63">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -446,9 +446,14 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="error-toast" id="errorToast" role="alert" aria-live="assertive" aria-atomic="true" hidden>
+  <span class="error-toast-icon" aria-hidden="true">!</span>
+  <strong class="error-toast-text" id="errorToastText"></strong>
+  <button type="button" class="error-toast-close" id="errorToastClose" aria-label="Dismiss error">&times;</button>
+</div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261223-fixall-v62. It is independent of the
+     script.js?v=20261224-errortoast-v63. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -457,7 +462,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261223-fixall-v62";
+  var BUILD = "20261224-errortoast-v63";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
@@ -697,6 +702,6 @@
   });
 })();
 </script>
-<script src="script.js?v=20261223-fixall-v62"></script>
+<script src="script.js?v=20261224-errortoast-v63"></script>
 </body>
 </html>

@@ -294,11 +294,51 @@ var ESSENTIALS = ["logo","title","purpose","pages","date","budget"];
 var uid = 0;
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
-var toastTimer;
+var toastTimer, errorToastTimer;
+function hideErrorToast(){
+  var t = $("errorToast"); if (!t) return;
+  t.classList.remove("show"); clearTimeout(errorToastTimer);
+  setTimeout(function(){ if (!t.classList.contains("show")) t.hidden = true; }, 340);
+}
+/* v63: EVERY error pops down bold + clear from top center with the
+   exact reason. Auto-dismisses (8s, paused on hover/focus), close
+   button, role=alert so screen readers announce it immediately. */
+function errorToast(msg){
+  var t = $("errorToast"), text = $("errorToastText");
+  var message = String(msg == null ? "" : msg).trim() ||
+    "Something went wrong — please try again.";
+  if (!t || !text){ toast(message); return; }
+  text.textContent = message;
+  t.hidden = false;
+  /* restart the pop-down animation even if one is already showing */
+  t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
+  clearTimeout(errorToastTimer);
+  errorToastTimer = setTimeout(hideErrorToast, 8000);
+}
+function isErrorMessage(msg){
+  return /proper prompt|not generated|failed|couldn.t|could not|can.t |cannot|blocked|blocks|not imported|rate.?limit|too many|timed out|timeout|unreachable|not switched on|no clarity|debrief a brief first|tick at least|type the client|nothing to|no preview|isn.t ready|blank or unreadable|only images|choose image|cap at|are full|doesn.t look like|nothing usable|no image added|over [\d,]+ characters|gate has not passed|already running|unchanged|already at the|no pile|drop image files|theme could|import failed|placeholder text|doesn.t count|junk|not a real|add more detail/i
+    .test(String(msg || ""));
+}
 function toast(msg){
+  if (isErrorMessage(msg)){ errorToast(msg); return; }
   var t = $("toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
 }
+(function wireErrorToast(){
+  var t = $("errorToast"), close = $("errorToastClose");
+  if (!t) return;
+  if (close) close.addEventListener("click", hideErrorToast);
+  function pause(){ clearTimeout(errorToastTimer); }
+  function resume(){
+    clearTimeout(errorToastTimer);
+    if (t.classList.contains("show"))
+      errorToastTimer = setTimeout(hideErrorToast, 4000);
+  }
+  t.addEventListener("mouseenter", pause);
+  t.addEventListener("mouseleave", resume);
+  t.addEventListener("focusin", pause);
+  t.addEventListener("focusout", resume);
+})();
 function toastUndo(msg, onUndo){
   var t = $("toast"); t.textContent = msg + " ";
   var b = document.createElement("button");
@@ -2521,7 +2561,7 @@ function requestAiPreview(opts){
     else if (!bp.runNo) bp.runNo = state.layoutRun || state.runCount || 1;
     previewPopupDismissedKey = ""; /* the error popup must show */
     renderGhost();
-    toast("Preview not generated — please use a proper prompt / client message with confirmed details first.");
+    errorToast("Preview not generated — " + blockReason);
     return;
   }
   var p = previewState();
@@ -2695,9 +2735,8 @@ function requestAiPreview(opts){
       : (err && err.message) || "The preview request failed.") +
       (!p.blocked && p.attempt >= 3 ? " Tried 3 attempts." : "");
     renderGhost();
-    toast(p.blocked
-      ? "Preview not generated — please use a proper prompt / client message with confirmed details first."
-      : "AI preview didn’t come back — press Retry preview in the popup (bottom right).");
+    errorToast((p.blocked ? "Preview not generated — " : "AI preview failed — ") +
+      p.error + (p.blocked ? "" : " Press Retry preview in the popup (bottom right)."));
   });
 
 }
@@ -5291,7 +5330,7 @@ function fetchRefStyle(r, intentAll){
             ". No style was imported and nothing was faked — try again, or attach a screenshot instead.";
     if (r.profile) r.styleError += " Your previously imported style is still applied.";
     renderRefs();
-    toast("Reference style not imported — see the reference card.");
+    errorToast("Reference style not imported — " + r.styleError);
   });
 }
 /* Prompt says fetch/use the reference style: visit every link reference
@@ -6866,7 +6905,7 @@ function showAnalysisError(err, text, opts){
   $("analyzeBtn").textContent = keepPrevious ? "Debrief again with AI →" : "Debrief with AI →";
   renderGate(); /* never leave Debrief disabled after an error */
   if (typeof syncRescanBtn === "function") syncRescanBtn();
-  toast(toastMsg || short);
+  errorToast(short);
 }
 function hasAiContent(data){
   var b = (data && (data.brief || data.result || data)) || {};
@@ -7135,8 +7174,9 @@ function startAiDebrief(text, runId, opts){
           : ". <b>AI is designing your preview…</b> — watch the popup at the " +
             "bottom right; See preview opens the design in a new tab. " +
             "Facts and colours stay true to the prompt.");
+      if (previewBlocked) errorToast("Preview not generated — " + previewBlocked);
       toast(previewBlocked
-        ? "Debrief done — preview not generated: no confirmed facts to design from. Please use a proper prompt / client message."
+        ? "Debrief done — preview not generated (see error above)."
         : opts.isRescan && state.lastRescan
         ? "Rescan done — clarity " + state.lastRescan.from + " \u2192 " +
           state.lastRescan.to + " (" + clarityDeltaText(state.lastRescan.delta) +
