@@ -52,7 +52,8 @@ var VARIANT_HINTS = [
   ["Playful", ["playful","fun","kids","cute","friendly","bright"]],
   ["Corporate",["corporate","professional","formal","business","trust"]]
 ];
-/* Six judge-ready sample requests: one click fills + analyses.
+/* Six judge-ready sample requests: one click only loads the prompt
+   into the input box. The user checks/edits it, then clicks Debrief.
    Each stresses a different failure mode of a messy client message. */
 var DEMO_PROMPTS = [
  {arch:"Coffee & Café",variant:"Minimal",title:"Negation cafe — “no ordering”",tags:["negation","hinglish"],
@@ -795,12 +796,13 @@ fillSelect($("varSel"), VARIANTS);
 function renderDemos(){
   $("demoList").innerHTML = DEMO_PROMPTS.map(function(d, idx){
     return '<li><button type="button" class="sample-btn" data-idx="' + idx + '" ' +
-      'aria-label="Try sample request: ' + esc(d.title) + '. ' + esc(d.prompt) + '">' +
+      'aria-label="Load sample request into the input box: ' + esc(d.title) +
+        '. It does not start the debrief. ' + esc(d.prompt) + '">' +
       '<span class="n">' + String(idx + 1).padStart(2, "0") + '</span>' +
       '<span class="t">' + esc(d.title) + '</span>' +
       '<span class="k">' + esc(d.tags.join(" · ")) + '</span>' +
       '<span class="p" aria-hidden="true">\u201c' + esc(d.prompt) + '\u201d</span>' +
-      '<span class="run-note" aria-hidden="true">▶ Runs a fresh AI debrief + preview — uses AI credits</span></button></li>';
+      '<span class="run-note" aria-hidden="true">Loads into the box — check/edit, then click Debrief</span></button></li>';
   }).join("");
   Array.prototype.forEach.call(document.querySelectorAll(".sample-btn"), function(btn){
     btn.addEventListener("click", function(){
@@ -809,10 +811,28 @@ function renderDemos(){
         return;
       }
       var d = DEMO_PROMPTS[Number(btn.dataset.idx)];
-      $("brief").value = d.prompt;
+      /* Load only: never start AI from a sample click. If an older
+         verdict is on screen, clear that stale result so it cannot
+         look like it belongs to this sample. Attachments, references
+         and the optional client/project name stay untouched, ready
+         for the user to keep, change or remove before debriefing. */
+      if (state.analyzed) resetAnalysisToEmpty();
+      var briefBox = $("brief");
+      briefBox.value = d.prompt;
       renderGate();
-      analyzeWithLoading();
-      toast("Sample loaded — fresh AI debrief running (uses AI credits)…");
+      if (typeof scheduleSaveDraft === "function") scheduleSaveDraft();
+      var hint = $("debriefHint");
+      if (hint) hint.textContent =
+        "Sample loaded — check/edit it, then click Debrief with AI. No AI call yet.";
+      var status = $("aiStatus");
+      if (status){
+        status.className = "";
+        status.innerHTML = "<b>Sample loaded.</b> Check/edit the prompt, " +
+          "then click <b>Debrief with AI</b> when you’re ready.";
+      }
+      briefBox.focus();
+      try{ briefBox.setSelectionRange(briefBox.value.length, briefBox.value.length); }catch(e){}
+      toast("Sample loaded — check/edit it, then click Debrief. No AI call yet.");
     });
     btn.addEventListener("keydown", function(e){
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -6275,7 +6295,8 @@ function preparedFromImages(images){
 }
 
 /* ============ AI debrief: API KEY FIRST, then EVERY analysis via backend =
-   The main Debrief button and every sample prompt first GET /api/analyze
+   The main Debrief button first GETs /api/analyze (sample clicks only
+   load a prompt into the box and never call the API)
    and proceed ONLY if it answers {ok:true, keyConfigured:true}. If the key
    is missing or the backend is unreachable, analysis STOPs: clear error,
    preview stays empty, and NO local rule engine runs as a substitute —
@@ -6703,7 +6724,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
 }
 
 /* ============ API-key-first gate + analysing state =====================
-   Every Debrief/sample click FIRST checks GET /api/analyze. Only a
+   Every Debrief click FIRST checks GET /api/analyze. Only a
    {ok:true, keyConfigured:true} answer lets the 4.5s analysing screen and
    the fresh POST happen. Any failure stops here with a clear error and an
    empty preview — no local verdict/preview/corrected prompt is rendered

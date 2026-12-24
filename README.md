@@ -110,7 +110,7 @@ Setup (Vercel):
 3. Vercel project → Settings → Environment Variables:
    - `ADAPTION_API_KEY` = your key (required)
    - `ADAPTION_MODEL` = optional, e.g. `glm-5.3-flash`
-4. Deploy. The "Debrief with AI" button (and every sample prompt) POSTs to `/api/analyze` on every click.
+4. Deploy. Sample prompts only load into the input box for checking/editing; the "Debrief with AI" button POSTs to `/api/analyze` on every click.
    The site checks GET /api/analyze first; without the key/backend it stops with a clear error and generates no preview.
 
 Every analysis goes through the AI: each analyse click (even with an
