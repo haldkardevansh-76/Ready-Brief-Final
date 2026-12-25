@@ -154,3 +154,38 @@ Every analysis uses Adaption Labs' hosted inference API to extract a
 structured brief from the client's text. Every extracted fact must carry an
 evidence quote and is re-validated by BriefReady's own rule engine before
 display. If the API key/backend is unavailable, analysis stops with an error; no local substitute is shown.
+
+## Final round (v66) — the 3 promised improvements, live
+
+1. **Shareable client approval link** — after a debrief, *Create client
+   approval link* encodes the brief, verdict and open questions into the
+   link itself (gzip + base64url in the URL hash, SHA-256 checksum; no
+   account, no server storage). The client opens it, answers, enters
+   their name and approves; they get a tamper-evident return link to send back
+   (copy / WhatsApp / JSON download). Importing the return link verifies
+   the checksum against the original brief, records the answers, stores
+   the sign-off record + approved baseline on this device, and only then
+   marks the brief client-approved (clarity 70/100 gate still applies —
+   below it the sign-off is recorded as pending a rescan). Approval can
+   no longer be self-certified. Honest limit: the checksum is
+   tamper-evident, not identity verification — anyone holding the link
+   can answer it, so send it only to the client.
+2. **WhatsApp & voice-note intake** — paste a WhatsApp thread and clean
+   it (timestamps/system lines/media placeholders stripped), import an
+   exported chat `.txt`, share text into the installed app (PWA share
+   target in `manifest.json`), speak the brief (browser speech
+   recognition, Hinglish/Hindi/English), record a voice note, or upload
+   a voice-note file (`.ogg/.opus/.m4a/.mp3/.wav`) transcribed in the
+   browser with Whisper-tiny via transformers.js (model downloads once,
+   ~40MB; audio never leaves the device for transcription). The
+   transcript lands in the brief box for checking — debrief never
+   auto-starts. Honest limits: live dictation needs a Chromium browser;
+   Whisper-tiny can mishear names/prices, so check the transcript.
+3. **Scope-creep guard** — `api/scope.js` diffs a new mid-build request
+   against the client-approved baseline (saved automatically on
+   sign-off): NEW / CHANGED / SAME / CONTRADICTION items with quoted
+   evidence from the new request, a clarity re-open estimate, and a
+   button to add new items as Must-ask questions (approval re-opens).
+   If the API is unreachable a labelled local clause diff runs instead.
+   Honest limit: the baseline lives on this device; export/import saved
+   briefs to move it.

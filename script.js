@@ -1535,10 +1535,14 @@ $("copyQuestions").addEventListener("click", function(){
   $("qCopyNote").textContent = "Copied ✓ questions only, nothing else.";
 });
 $("approveBtn").addEventListener("click", function(){
-  if (state.clarity === null || state.clarity < BUILD_GATE){
-    toast("No clarity, no build — approval opens at clarity " + BUILD_GATE + "/100.");
-    return;
-  }
+  /* Final round: approval is client sign-off via the shareable link,
+     never self-certified on this device. final-features.js handles
+     the link, the return sign-off and state.approved. */
+  if (state.approved) return;
+  toast("Approval now comes from the client — create the approval link below and send it. It cannot be self-certified here.");
+  var box = document.querySelector(".approval-link-box");
+  if (box) box.scrollIntoView({behavior:"smooth", block:"center"});
+  return;
   state.approved = true;
   state.previewStale = true;
   state.suggestions = generateSuggestions();
@@ -2999,13 +3003,13 @@ function updateScore(){
     approveNote.textContent = "Approved at clarity " + score + "/100 — ready to build. Any edit re-opens approval.";
   } else {
     approveBtn.classList.remove("approved");
-    approveBtn.textContent = "Client approves \u2713";
-    approveBtn.disabled = !(score !== null && score >= BUILD_GATE);
+    approveBtn.textContent = "Client approval via link ↓";
+    approveBtn.disabled = !(score !== null);
     approveNote.textContent = score === null
       ? "Debrief a brief first — approval opens at clarity " + BUILD_GATE + "/100."
       : score >= BUILD_GATE
-        ? "Clarity " + score + "/100 — open the AI preview from the popup (bottom right), then the client approves."
-        : "Clarity " + score + "/100 — answer questions until " + BUILD_GATE + "/100 to unlock approval. No clarity, no build.";
+        ? "Clarity " + score + "/100 — send the client approval link below; their signed return link is the approval."
+        : "Clarity " + score + "/100 — send the approval link now so the client answers; final approval still needs " + BUILD_GATE + "/100. No clarity, no build.";
   }
   var unlocked = exportUnlocked();
   $("copyPlain").disabled = !unlocked;

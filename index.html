@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261224-sampleload-v65">
-<!-- Export cache-busting: reference style.css?v=20261224-sampleload-v65 and script.js?v=20261224-sampleload-v65 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261225-criticfix-v67">
+<!-- Export cache-busting: reference style.css?v=20261225-criticfix-v67 and script.js?v=20261225-criticfix-v67 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -46,7 +46,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261224-sampleload-v65">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css?v=20261225-criticfix-v67">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -100,7 +101,7 @@
   <div class="nav-in">
     <button type="button" class="logo" id="logoBtn" aria-label="BriefReady — back to the intro screen"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lmGradB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6e24e9"/><stop offset=".55" stop-color="#ce35ab"/><stop offset="1" stop-color="#fa516d"/></linearGradient></defs><rect class="lm-tile" width="64" height="64" rx="14" style="fill:url(#lmGradB)"/><path class="lm-b" d="M20 15v34M20 15h11a8.5 8.5 0 0 1 0 17H20m0 0h12.5a8.5 8.5 0 0 1 0 17H20"/><circle class="lm-dot" cx="49.5" cy="15" r="5"/></svg>BriefReady</button>
     <nav aria-label="Sections">
-      <a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#ask">Ask</a><a href="#prompt">Prompt</a><a href="#saved">Saved</a><a href="#next">What's next</a>
+      <a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#ask">Ask</a><a href="#prompt">Prompt</a><a href="#saved">Saved</a><a href="#next">Final round</a>
     </nav>
     <div class="theme">
       <select id="themeSel" aria-label="Theme preference">
@@ -159,6 +160,28 @@
           </div>
           <ul class="attach-thumbs" id="attachThumbs" aria-label="Attached logo and product images"></ul>
         </div>
+        <div class="intake-box" aria-labelledby="h-intake">
+          <p class="tool-label intake-label" id="h-intake"><b>WhatsApp &amp; voice intake</b><span class="ref-count intake-sub">Chat, voice note or speak — lands in the box above, you check it first</span></p>
+          <div class="intake-row">
+            <button type="button" id="micBtn" class="intake-primary" aria-describedby="intakeHelp">🎙 1 · Speak the brief</button>
+            <button type="button" id="recordBtn" aria-describedby="intakeHelp">● 2 · Record voice note</button>
+            <label class="voice-lang-label" for="voiceLang">Voice language</label><select id="voiceLang" aria-label="Voice language for speaking and recording">
+              <option value="en-IN" selected>Hinglish / English (India)</option>
+              <option value="hi-IN">Hindi</option>
+              <option value="en-US">English (US)</option>
+            </select>
+          </div>
+          <div class="intake-row">
+            <button type="button" id="waFileBtn">3 · Import WhatsApp chat (.txt)</button>
+            <input type="file" id="waFileInput" accept=".txt,text/plain" hidden>
+            <button type="button" id="voiceFileBtn">4 · Transcribe voice note file</button>
+            <input type="file" id="voiceFileInput" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm" hidden>
+            <button type="button" id="cleanWaBtn" disabled aria-describedby="intakeHelp">5 · Clean pasted WhatsApp text</button>
+          </div>
+          <p class="intake-help" id="intakeHelp"><b>Speak</b> = talk now, words appear live. <b>Record</b> = save a voice note, then transcribe it. Voice-note files download a ~40 MB model once (cached after), with progress shown. Nothing starts the debrief automatically.</p>
+          <p id="intakeStatus" aria-live="polite">Paste a WhatsApp thread in the box above, import its .txt, upload a voice note, record, or speak.</p>
+          <div class="intake-audio-slot"><audio id="intakeAudio" controls hidden aria-label="Recorded voice note playback"></audio></div>
+        </div>
         <p id="aiStatus" aria-live="polite">Fresh AI reading + preview every Debrief.</p>
         <div class="gate" aria-live="polite">
           <div class="gate-head"><h3>Signal check</h3><p id="gateMsg">Waiting for a message.</p></div>
@@ -168,11 +191,11 @@
 
       <div class="tool-side">
         <div class="tool-block" id="samplesTop">
-          <p class="tool-label"><b>Samples</b> · <span class="ref-count">click loads the prompt only — check/edit, then Debrief</span></p>
+          <p class="tool-label intake-label"><b>Samples</b><span class="ref-count intake-sub">Click loads the prompt only — check/edit, then Debrief</span></p>
           <ul class="sample-list" id="demoList"></ul>
         </div>
         <div class="tool-block" id="refsTop">
-          <p class="tool-label"><b>Reference sites</b> · <span class="ref-count" id="refCount">screenshots 0 of 4 · links 0 of 4</span></p>
+          <p class="tool-label intake-label"><b>Reference sites</b><span class="ref-count intake-sub" id="refCount">screenshots 0 of 4 · links 0 of 4</span></p>
           <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="Drop up to 4 reference screenshots or links here, or press Enter to choose files">
             <span class="plus" aria-hidden="true">＋</span><b>Drop reference screenshots (up to 4)</b>
             <span>tap to choose · paste Ctrl/⌘+V · inspiration only</span>
@@ -269,6 +292,23 @@
           <button id="approveBtn" type="button" disabled>Client approves ✓</button>
           <span id="approveNote" aria-live="polite">Debrief a brief first — approval opens at clarity 70/100.</span>
         </div>
+        <div class="approval-link-box" aria-labelledby="h-approval-link">
+          <h4 id="h-approval-link">Shareable client approval link</h4>
+          <p class="sub">Send one link. The client answers the open questions and approves on their own device, then sends a tamper-evident return link back (checksum-verified; the name is typed by the client, not identity-verified). Approval cannot be self-certified here.</p>
+          <div class="row">
+            <button type="button" class="primary" id="genApprovalBtn" disabled aria-describedby="approvalNote2">Create client approval link</button>
+            <button type="button" id="copyApprovalBtn" disabled>Copy link</button>
+            <a id="waApprovalLink" href="#" target="_blank" rel="noopener" hidden>Send on WhatsApp ↗</a>
+          </div>
+          <input type="text" id="approvalLinkOut" readonly placeholder="Your approval link will appear here" aria-label="Client approval link">
+          <p id="approvalNote2" aria-live="polite">Debrief first — then create the link. It carries the brief, verdict and open questions inside it, so long briefs make long links; if a chat app cuts it, send by email. No account, nothing stored on a server.</p>
+          <label class="import-label" for="importApprovalText">Client sent the return link back?</label>
+          <div class="row">
+            <input type="text" id="importApprovalText" placeholder="Paste the client's approved return link…" aria-label="Paste client approved return link">
+            <button type="button" id="importApprovalBtn">Import client sign-off</button>
+          </div>
+          <div id="approvalRecord" aria-live="polite"></div>
+        </div>
         <div class="suggestions" id="suggestionsBox" hidden aria-labelledby="h-suggestions">
           <h4 id="h-suggestions">Suggestions to strengthen this idea</h4>
           <p class="sug-sub">Client approved ✓ — here are 5 ideas worth adding to the existing prompt. Tick the ones you like, then add them into the design blueprint and the handoff pack so whoever builds next includes them.</p>
@@ -312,6 +352,14 @@
     </section>
 
 
+  <section class="block client-approval" id="clientApproval" hidden aria-labelledby="h-client-approval">
+    <div class="block-head"><div>
+      <h2 id="h-client-approval" data-num="✓">Client approval</h2>
+      <p class="hint-line">You were sent this brief to check. Answer what you can, then approve — you will get a return link to send back.</p>
+    </div></div>
+    <div id="clientApprovalBody"></div>
+  </section>
+
   <!-- 04 · SAVED BRIEFS: preview saved with each brief, this device only -->
   <section class="block" id="saved" aria-labelledby="h-saved">
     <div class="block-head">
@@ -335,9 +383,9 @@
   <section class="block" id="next" aria-labelledby="h-next">
     <div class="block-head">
       <div>
-        <h2 id="h-next" data-num="05">What's next</h2>
-        <p class="coming-soon-tag"><strong>Features coming soon</strong></p>
-        <p class="hint-line">The one-click handoff pack is live now — DESIGN-BLUEPRINT.md inside it is the designer’s starting file. Download it from The clean prompt above. These three are next, in order.</p>
+        <h2 id="h-next" data-num="05">Final round — promised, now live</h2>
+        <p class="coming-soon-tag"><strong>3 promised features · live now</strong></p>
+        <p class="hint-line">The one-click handoff pack is live now — DESIGN-BLUEPRINT.md inside it is the designer’s starting file. Download it from The clean prompt above. The three Round 3 improvements are built into this page — use them above and in the scope guard below.</p>
       </div>
     </div>
     <ol class="next-list">
@@ -348,7 +396,7 @@
         </div>
         <div class="next-copy">
           <h3>Shareable client approval link</h3>
-          <p>One link the client opens to answer the Must-ask questions and approve the preview. <b>Clarity updates live</b>, and the final prompt unlocks only when the 70/100 gate clears.</p>
+          <p>One link the client opens to answer the Must-ask questions and approve. <b>The tamper-evident return link is the sign-off</b> (checksum-verified, name self-typed) — approval can no longer be self-certified, and the 70/100 gate still applies.</p>
         </div>
         <div class="next-mock mock-phone" aria-hidden="true">
           <div class="mp-notch"></div>
@@ -367,7 +415,7 @@
         </div>
         <div class="next-copy">
           <h3>WhatsApp &amp; voice-note intake</h3>
-          <p>Forward the messy voice note or chat thread, we transcribe it, same debrief. <b>Clients don't type briefs — they talk</b>, often in Hinglish.</p>
+          <p>Paste or import the WhatsApp thread, upload a voice note, record one, or speak. <b>It is transcribed into the brief box</b> for checking, then the same debrief runs.</p>
         </div>
         <div class="next-mock mock-chat" aria-hidden="true">
           <div class="mc-bubble">Sir, website ke baare me voice note bhej raha hu…</div>
@@ -397,11 +445,23 @@
         </div>
       </li>
     </ol>
+    <div class="scope-box" aria-labelledby="h-scope">
+      <h3 id="h-scope">Scope-creep guard — check a new request</h3>
+      <p class="sub">Paste the mid-build change request. It is diffed against the client-approved brief: genuinely new work is flagged, unchanged scope is shown as unchanged, and clarity re-opens before extra work starts.</p>
+      <p id="scopeBaselineNote" aria-live="polite">No approved baseline yet — import a client sign-off above and it is saved here automatically.</p>
+      <div class="row"><button type="button" id="scopeUseCurrentBtn" disabled aria-describedby="scopeBaselineNote">Use current approved brief as baseline</button></div>
+      <textarea id="scopeInput" placeholder="Example only — paste the client’s new request here, e.g. “Online ordering bhi add kar do…”" aria-label="New change request to check against approved brief"></textarea>
+      <div class="row">
+        <button type="button" class="primary" id="scopeCheckBtn" disabled aria-describedby="scopeBaselineNote">Check against approved brief</button>
+        <span class="sub">We compare with AI first. If that fails, a simpler on-device check runs and is clearly labelled.</span>
+      </div>
+      <div id="scopeResult" aria-live="polite"></div>
+    </div>
   </section>
 
   <footer>
     <span class="big">Vague in. Clear out.</span>
-    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">What's next</a></nav>
+    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">Final round</a></nav>
     <ul class="shortcuts">
       <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> debrief with AI</li>
       <li><kbd>/</kbd> sample requests</li>
@@ -409,7 +469,7 @@
       <li><kbd>Esc</kbd> cancel edit / clear</li>
     </ul>
     <span class="team">Team ROCKET — Bhaskar Gupta (leader) · Devansh Kumar Haldkar · Abhineet Bajpai · Swapnil Mishra</span>
-    <span class="stack">Fresh AI reading and preview every click. Attached images (up to 3 logo/product + 4 reference screenshots, plus 4 reference links) are shown to the AI and aren’t kept; references inspire, never copied wholesale. Your last 10 saved briefs — prompt, clarity, date and preview — are kept on this device only, in your browser (see Saved briefs above; remove any entry to delete it). Your theme choice and the last layout suggestion are remembered on this device too.</span>
+    <span class="stack">Privacy in short: briefs/images go to the AI for that run only and aren’t kept server-side. Saved briefs, sign-off and baseline stay on this device. Approval links carry their data inside the link. Voice transcription runs in your browser where supported.</span>
   </footer>
 </main>
 <div class="analysing" id="analysing" role="status" aria-live="polite" aria-hidden="true" tabindex="-1">
@@ -453,7 +513,7 @@
 </div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261224-sampleload-v65. It is independent of the
+     script.js?v=20261225-criticfix-v67. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -462,7 +522,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261224-sampleload-v65";
+  var BUILD = "20261225-criticfix-v67";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
@@ -702,6 +762,7 @@
   });
 })();
 </script>
-<script src="script.js?v=20261224-sampleload-v65"></script>
+<script defer src="script.js?v=20261225-criticfix-v67"></script>
+<script defer src="final-features.js?v=20261225-criticfix-v67"></script>
 </body>
 </html>
