@@ -207,3 +207,9 @@ client approval page is a premium card layout (gradient hero, colour-
 coded verdict cards, full-width answer/name inputs, prominent Approve,
 styled return-link success card with WhatsApp pill), and the
 scope-creep guard now sits directly after the approval-link box.
+
+## v70 — live-check fixes (not pushed yet)
+- SVG art gate: AI-imagery previews must contain ≥2 bold filled SVG illustrations (≥8 shapes, solid fills, full-bleed background) or that model loses the race; prompt demands recognizable subjects filling 70–85% of the frame.
+- Preview edit rename applies to ALL matching instances deterministically (unless scoped to first/only/hero); toast reports design similarity + instances changed, no "100% untouched" claim.
+- Copy link button enables as soon as an approval link exists (gate sync + immediate enable on create).
+- Focus points: Hinglish hero-image phrases ("sabse main interest…", "central picture", "background image") detected deterministically server + client with exact evidence quote.

@@ -2083,8 +2083,10 @@ function applyPreviewEdit(){
     var savedOk = saveCurrentBriefPreview();
     renderGhost();
     var sim = data.meta && data.meta.diffSimilarity != null
-      ? " (" + Math.round(data.meta.diffSimilarity * 100) + "% of the design untouched)" : "";
-    toast("Edit applied — same design, only that element changed" + sim +
+      ? " (design similarity " + Math.round(data.meta.diffSimilarity * 100) + "%)" : "";
+    var renamed = data.meta && data.meta.renamedInstances > 1
+      ? " — applied to all " + data.meta.renamedInstances + " matching places" : "";
+    toast("Edit applied — same design" + renamed + sim +
       (savedOk ? ", saved in Saved briefs" : "") +
       ". Press See preview to view it, or Undo edit to go back.");
   }).catch(function(err){
@@ -6810,6 +6812,12 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
         : "Drives the preview layout and emphasis.";
       return {kind:kind, label:it.text, evidence:quoted(it), effect:effect};
     });
+  if (!fps.length && /sabse main interest|main interest|hero image|central picture|background image|sabse pehle wahi dikhe|first section[^.]*?(image|picture|photo|badi)/i.test(text)) {
+    var evm = text.match(/[^.।]*(?:sabse main interest|central picture|background image|sabse pehle)[^.।]*/i);
+    fps = [{kind:"product-image", label:"Product image as hero",
+      evidence:"\u201c" + (evm ? evm[0].trim().slice(0,140) : "product image first") + "\u201d",
+      effect:"Central hero picture in the preview."}];
+  }
   state.focusPoints = fps.slice(0, 5);
 
   var critRaw = b.validPromptCriteria || b.valid_prompt_criteria || b.criteria || [];

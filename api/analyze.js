@@ -76,7 +76,11 @@ Rules:
   confirmed type/features/style. It is not a client fact.
 - "focusPoints": the client's stated main interest(s), e.g. product image as
   hero centre/background, menu first, booking prominent. Only when stated,
-  with evidence quote. placement: "hero-centre|hero-background|first-section|prominent-cta|other".
+  with evidence quote copied EXACTLY from the text. Hinglish counts: "sabse
+  main interest product ki image hai", "first section me badi central picture",
+  "background image honi chahiye", "sabse pehle wahi dikhe" => focusPoint
+  "Product image as hero" (hero-centre or hero-background). Never return []
+  when the client says what should be seen first/biggest/central.
 - "validPromptCriteria": judge the prompt itself: business/type, purpose,
   audience, pages/features, colours/style, deadline, budget, content/logo/title.
   Each: stated true/false + evidence quote or "".
@@ -137,6 +141,31 @@ function validate(brief, originalText) {
   });
   for (const c of brief.validPromptCriteria || []) {
     if (c.stated && !evidenceOk(c.evidence)) c.stated = false;
+  }
+  // v70 deterministic focus fallback: live v69 said "No focus point
+  // stated" for the hero-image sample (model evidence paraphrase was
+  // filtered). If the client's own words clearly name a hero/first/
+  // central image, inject it with an exact quote from their text.
+  brief.focusPoints = brief.focusPoints || [];
+  if (!brief.focusPoints.length) {
+    const t = String(originalText || "");
+    const pats = [
+      /[^.।]*(?:sabse main interest|main interest|hero image|product image is the hero)[^.।]*/i,
+      /[^.।]*(?:first section|hero|central picture|background image|badi central|sabse pehle)[^.।]*(?:image|picture|photo|dikhe|background)[^.।]*/i,
+      /[^.।]*(?:image|picture|photo)[^.।]*(?:first section|hero|central|background|sabse pehle|badi)[^.।]*/i,
+    ];
+    for (const re of pats) {
+      const m = t.match(re);
+      if (m && m[0].trim().length >= 12) {
+        const ev = m[0].trim().slice(0, 140);
+        brief.focusPoints.push({
+          point: "Product image as hero",
+          placement: /background/i.test(ev) ? "hero-background" : "hero-centre",
+          evidence: ev, confidence: 0.9,
+        });
+        break;
+      }
+    }
   }
   return warnings;
 }

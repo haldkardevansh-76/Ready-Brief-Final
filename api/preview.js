@@ -259,6 +259,58 @@ function guard(req,res,limit=20,daily=5000){
 }
 
 
+
+// v70 SVG quality gate: live v69 previews had faint outline-only SVGs
+// (tiny dome+bar "shoes", empty hero). When AI imagery is asked, a
+// winning design must contain BOLD filled illustrations: at least 2
+// SVGs, each with >=8 drawing shapes, mostly solid fills (opacity
+// >=0.8 or unspecified), a full-bleed background rect, and strokes
+// >=3 when stroked. Weak art loses the race to another model.
+function svgQuality(html){
+  const svgs=[...String(html).matchAll(/<svg[\s\S]*?<\/svg>/gi)].map(m=>m[0]);
+  const report=svgs.map(svg=>{
+    const shapes=(svg.match(/<(path|rect|circle|ellipse|polygon|polyline|line)\b/gi)||[]).length;
+    const fills=[...svg.matchAll(/fill\s*=\s*"([^"]+)"/gi)].map(m=>m[1].toLowerCase());
+    const solid=fills.filter(f=>f!=="none"&&!/transparent/.test(f)).length;
+    const opacities=[...svg.matchAll(/(?:fill-)?opacity\s*=\s*"([0-9.]+)"/gi)].map(m=>parseFloat(m[1]));
+    const faint=opacities.filter(o=>o<0.5).length;
+    const hasBg=/<rect[^>]*width\s*=\s*"(?:100%|800|1000)"/i.test(svg)||/<rect[^>]*x\s*=\s*"0"[^>]*y\s*=\s*"0"/i.test(svg);
+    return {shapes,solid,faint,hasBg,ok:shapes>=8&&solid>=5&&faint<=Math.max(2,shapes/4)&&hasBg};
+  });
+  return {count:svgs.length, good:report.filter(r=>r.ok).length, report};
+}
+// v70 deterministic all-instances text edit: "change ADD TO CART to
+// ORDER NOW" must change EVERY matching button, not just the first
+// (live v69 changed 1 of 2). Parse A->B rename instructions and apply
+// replaceAll on visible text after the model edit, unless the user
+// scoped it to one instance (first/only/hero/top...).
+function parseRename(instruction){
+  const t=String(instruction||"").trim();
+  if(/\b(first|only|second|third|last|hero|top|main|single|one)\b/i.test(t)
+     && !/\ball\b/i.test(t)) return null;
+  let m=t.match(/["“'](.+?)["”']\s*(?:->|→|to)\s*["“'](.+?)["”']/)
+      || t.match(/(?:change|replace|rename)\s+(?:the\s+)?(.+)\s+(?:button|label)\s+(?:text\s+)?(?:to|into|as)\s+(.+?)\.?$/i)
+      || t.match(/(?:change|replace|rename|make)\s+(?:the\s+)?["“']?(.+?)["”']?\s+(?:text\s+)?(?:to|into|as)\s+["“']?(.+?)["”']?\.?$/i);
+  if(!m) return null;
+  let from=m[1].trim().replace(/\s+(button|text|label)$/i,"").trim();
+  let to=m[2].trim().replace(/\s+(button|text|label)$/i,"").trim();
+  if(from.length<2||to.length<1||from.length>60||to.length>60) return null;
+  if(/^(the|a|an|it|this|that)$/i.test(from)) return null;
+  return {from,to};
+}
+function applyRenameAll(html, rename){
+  if(!rename) return {html, replaced:0};
+  const esc=rename.from.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const re=new RegExp(esc,"gi");
+  let replaced=0;
+  // Visible text only: skip <style> blocks and tag interiors.
+  const out=String(html).split(/(<style[\s\S]*?<\/style>|<[^>]+>)/gi).map(part=>{
+    if(part.startsWith("<")) return part;
+    return part.replace(re,()=>{replaced++;return rename.to;});
+  }).join("");
+  return {html:out, replaced};
+}
+
 // ---- v69 single-element edit mode -------------------------------------
 // Same preview, ONE element changed. Embedded data: images are swapped
 // for tokens before the model sees the document (they would blow the
@@ -324,7 +376,8 @@ HARD RULES:
 - Same design: identical layout, sections, order, colours, fonts, spacing, class names and copy everywhere EXCEPT the one element the request names.
 - Do NOT redesign, restyle, reorder, add or remove sections, or "improve" anything unasked. A different-looking page is a failure.
 - If the request names a colour/text/size/position, change only that property of that element (inline style or its existing CSS rule).
-- If the named element is ambiguous, pick the single closest matching element and change only it.
+- If the request renames/changes text or a repeated element (e.g. every "ADD TO CART" button), apply it to EVERY matching instance in the document, unless the request scopes it to one (first/only/hero/top). Changing only the first of several identical buttons is a failure.
+- If the named element is ambiguous and not repeated, pick the single closest matching element and change only it.
 - Keep every __BRIEFREADY_IMG_n__ token exactly where it is (they are the client's real logo/product images).
 - Keep the dashed "Preview from confirmed details only" strip and all to-be-confirmed placeholders unless the request explicitly targets them.
 - No JavaScript, no external resources. Return ONLY the complete HTML document, no markdown fences, no explanation.`;
@@ -351,12 +404,15 @@ HARD RULES:
       const stats=editDiffStats(tokenised, html);
       if(stats.similarity<0.72||stats.tagSimilarity<0.75||stats.lenRatio<0.6||stats.lenRatio>1.6)
         throw new Error(`${model}: changed too much (${Math.round(stats.similarity*100)}% same) — rejected, preview unchanged`);
-      html=restoreDataImages(html, images);
+      const rename=parseRename(instruction);
+      const renamed=applyRenameAll(html, rename);
+      html=restoreDataImages(renamed.html, images);
       const usage=body.usage||{};
       return {html, meta:{mode:"edit", editInstruction:instruction,
         model:body.model||model,
         diffSimilarity:Math.round(stats.similarity*1000)/1000,
         tagSimilarity:Math.round(stats.tagSimilarity*1000)/1000,
+        renamedInstances:renamed.replaced,
         costUsd:usage.cost??null, creditsSpent:usage.cost??null}};
     }finally{clearTimeout(timer);}
   };
@@ -462,7 +518,7 @@ ${named.length
 - Rejected features must NOT appear. Unclear features appear only as dashed "to be confirmed" placeholders.
 - If the brief says images blank/later, use dotted blank placeholder areas labelled "image to come" — a full grid of empty blocks is exactly right, do not skip the blocks.
 ${aiImagesAsked
-  ? `- AI IMAGES ASKED: the client explicitly wants AI-generated images. You cannot emit photos, so DRAW the imagery yourself as rich inline SVG illustration (this is the AI-generated image): (1) hero background scene — layered gradients, glowing shapes and elegant human silhouettes in motion if people were asked, premium colour palette from the brief; (2) one detailed product illustration per product/item (e.g. a sneaker drawn with paths: sole, upper, swoosh-like accent, laces, shading, shadow) — each a different colourway/angle. Use <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;display:block"> with defs/linearGradient/radialGradient, opacity layers and soft shadows. NO "[AI generated image to come]" text, NO empty dotted boxes where an AI image was asked. Under the hero add a tiny caption: "AI-generated illustration by Adaption — illustrative, final photos to be confirmed". Invented product names/prices still banned unless brief asked you to generate data; prices stay "₹ ?" unless brief gave them.`
+  ? `- AI IMAGES ASKED: the client explicitly wants AI-generated images. You cannot emit photos, so DRAW the imagery yourself as BOLD inline SVG illustration (this is the AI-generated image). HARD REQUIREMENTS — faint outline art FAILS: (1) hero = a full-bleed scene filling its whole area: solid background <rect x="0" y="0" width="800" height="500"> with a rich gradient, large glowing shapes, and if people were asked, big elegant human silhouettes in motion (solid dark shapes, heads/torsos/limbs readable at a glance); (2) one product illustration per product/item, RECOGNIZABLE instantly (a sneaker = chunky sole band, toe box, heel counter, tongue, 4+ lace lines, side accent stripe, ground shadow ellipse — drawn large, subject filling 70-85% of the viewBox, never a tiny icon floating in empty space), each a different colourway; (3) every SVG: viewBox="0 0 800 500", preserveAspectRatio="xMidYMid slice", style="width:100%;height:100%;display:block", AT LEAST 12 drawing shapes (path/rect/circle/ellipse/polygon), SOLID fills (fill-opacity 0.85-1; opacity below 0.5 only for 1-2 glow layers), strokes stroke-width>=4 where used, container min-height 320px hero / 220px product so art fills the area. NO outline-only line art, NO pale grey shapes on white, NO "[AI generated image to come]" text, NO empty dotted boxes where an AI image was asked. Under the hero add a tiny caption: "AI-generated illustration by Adaption — illustrative, final photos to be confirmed". Invented product names/prices still banned unless brief asked you to generate data; prices stay "₹ ?" unless brief gave them.`
   : ``}
 ${logos.length
   ? `- LOGO ATTACHED (${logos.length}): the client's actual logo image(s) are attached (labelled below). You MUST put <img src="LOGO_DATA_URL" alt="logo" style="height:44px;width:auto;max-width:170px;object-fit:contain"> in the header/nav (exact placeholder text LOGO_DATA_URL — the server swaps in the FIRST real logo).${logos.length > 1 ? " Further logos are alternates: LOGO2_DATA_URL / LOGO3_DATA_URL, footer/about only." : ""} Never draw a dashed "[logo:?]" box when a logo is attached.`
@@ -539,6 +595,11 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
         throw new Error(`${model}: invalid preview`);
       // Deterministic guarantees on the winning design: the actual
       // logo in the header, and every named colour visibly present.
+      if (aiImagesAsked) {
+        const q = svgQuality(html);
+        if (q.good < 2)
+          throw new Error(`${model}: SVG art too weak (${q.good}/${q.count} bold illustrations) — faint/empty art rejected`);
+      }
       html = embedImages(html, logos, products);
       const ensured = ensureColours(html, named);
       html = ensured.html;
@@ -558,7 +619,7 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
         imagesUsed: images.length,
         namedColours: named.map((c) => c.name),
         colourBarInjected: ensured.injected,
-        aiImagesAsked, aiSvgIllustrations: (html.match(/<svg[\s>]/gi) || []).length,
+        aiImagesAsked, aiSvgIllustrations: (html.match(/<svg[\s>]/gi) || []).length, svgBold: aiImagesAsked ? svgQuality(html).good : null,
       } };
     } finally { clearTimeout(timer); }
   };
