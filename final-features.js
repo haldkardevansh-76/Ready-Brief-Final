@@ -833,7 +833,10 @@
           "says it will not open, send it by email instead.";
       setText("approvalNote2", note);
       var copyBtn = el("copyApprovalBtn");
-      if (copyBtn) copyBtn.disabled = false;
+      if (copyBtn) { copyBtn.disabled = false;
+        copyBtn.removeAttribute("disabled");
+        copyBtn.setAttribute("aria-disabled", "false");
+        copyBtn.classList.add("is-ready"); }
       say("Client approval link ready ✓ — copy it or send on WhatsApp.");
       return link;
     }).catch(function (err) {
@@ -2060,9 +2063,19 @@
       (doc && doc.body && doc.body.classList.contains("has-debrief"));
     var gen = el("genApprovalBtn");
     if (gen && !gen.dataset.busy) gen.disabled = !hasDebrief;
+    /* v71: Copy is NEVER hard-disabled (live v70 stayed greyed —
+       stale cached JS paired with the new API). It stays clickable;
+       the click handler validates and shows the exact error. Visual
+       readiness is via .is-ready / aria-disabled only. */
     var copyBtn = el("copyApprovalBtn");
-    if (copyBtn) copyBtn.disabled =
-      !(lastApprovalLink || getValue("approvalLinkOut").trim().indexOf("#approve=") !== -1);
+    if (copyBtn) {
+      var hasLink = Boolean(lastApprovalLink) ||
+        getValue("approvalLinkOut").trim().indexOf("#approve=") !== -1;
+      copyBtn.disabled = false;
+      copyBtn.removeAttribute("disabled");
+      copyBtn.setAttribute("aria-disabled", hasLink ? "false" : "true");
+      copyBtn.classList.toggle("is-ready", hasLink);
+    }
     var base = null;
     try { base = getBaseline(); } catch (e) { base = null; }
     var useCur = el("scopeUseCurrentBtn");

@@ -208,8 +208,12 @@ coded verdict cards, full-width answer/name inputs, prominent Approve,
 styled return-link success card with WhatsApp pill), and the
 scope-creep guard now sits directly after the approval-link box.
 
-## v70 — live-check fixes (not pushed yet)
+## v70 — live-check fixes
 - SVG art gate: AI-imagery previews must contain ≥2 bold filled SVG illustrations (≥8 shapes, solid fills, full-bleed background) or that model loses the race; prompt demands recognizable subjects filling 70–85% of the frame.
 - Preview edit rename applies to ALL matching instances deterministically (unless scoped to first/only/hero); toast reports design similarity + instances changed, no "100% untouched" claim.
 - Copy link button enables as soon as an approval link exists (gate sync + immediate enable on create).
 - Focus points: Hinglish hero-image phrases ("sabse main interest…", "central picture", "background image") detected deterministically server + client with exact evidence quote.
+
+## v71 — best-available preview (not pushed yet)
+- SVG art is scored, not hard-gated: bold art wins the model race immediately; weak art is held 12s for a bolder model, then returned as best-available (`meta.svgWeakFallback`). Weak art alone never fails the preview; 502 only when no model returns a valid preview.
+- Copy link is never hard-disabled (live v70 stayed greyed, likely stale cached JS): clickable always, click validates with exact error, `.is-ready`/aria-disabled show state. All asset cache versions bumped to v71.

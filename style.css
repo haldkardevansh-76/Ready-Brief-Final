@@ -2265,3 +2265,7 @@ footer .stack{max-width:72ch;line-height:1.6}
   .ca-return-actions .ca-pill{flex:1 1 100%}
   .ca-approve-btn{min-height:58px;font-size:1.1rem}
 }
+
+/* v71 copy-link readiness (never hard-disabled) */
+#copyApprovalBtn{opacity:.65}
+#copyApprovalBtn.is-ready{opacity:1}

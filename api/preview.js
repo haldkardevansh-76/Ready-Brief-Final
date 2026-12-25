@@ -260,12 +260,12 @@ function guard(req,res,limit=20,daily=5000){
 
 
 
-// v70 SVG quality gate: live v69 previews had faint outline-only SVGs
-// (tiny dome+bar "shoes", empty hero). When AI imagery is asked, a
-// winning design must contain BOLD filled illustrations: at least 2
-// SVGs, each with >=8 drawing shapes, mostly solid fills (opacity
-// >=0.8 or unspecified), a full-bleed background rect, and strokes
-// >=3 when stroked. Weak art loses the race to another model.
+// v70/v71 SVG quality score: live v69 previews had faint outline-only
+// SVGs; v70 hard-rejected weak art and live v70 then failed preview
+// entirely when every model was weak. v71: bold art (>=2 SVGs, >=8
+// shapes, solid fills, full-bleed bg) wins immediately; weak art is
+// held as best-available fallback during a short grace window for a
+// bolder model, then returned — weak art NEVER fails the preview.
 function svgQuality(html){
   const svgs=[...String(html).matchAll(/<svg[\s\S]*?<\/svg>/gi)].map(m=>m[0]);
   const report=svgs.map(svg=>{
@@ -595,11 +595,7 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
         throw new Error(`${model}: invalid preview`);
       // Deterministic guarantees on the winning design: the actual
       // logo in the header, and every named colour visibly present.
-      if (aiImagesAsked) {
-        const q = svgQuality(html);
-        if (q.good < 2)
-          throw new Error(`${model}: SVG art too weak (${q.good}/${q.count} bold illustrations) — faint/empty art rejected`);
-      }
+      const svgQ = aiImagesAsked ? svgQuality(html) : null;
       html = embedImages(html, logos, products);
       const ensured = ensureColours(html, named);
       html = ensured.html;
@@ -619,16 +615,42 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
         imagesUsed: images.length,
         namedColours: named.map((c) => c.name),
         colourBarInjected: ensured.injected,
-        aiImagesAsked, aiSvgIllustrations: (html.match(/<svg[\s>]/gi) || []).length, svgBold: aiImagesAsked ? svgQuality(html).good : null,
-      } };
+        aiImagesAsked, aiSvgIllustrations: (html.match(/<svg[\s>]/gi) || []).length,
+        svgBold: svgQ ? svgQ.good : null,
+        svgWeakFallback: Boolean(svgQ && svgQ.good < 2),
+      }, _svgGood: svgQ ? svgQ.good : 99 };
     } finally { clearTimeout(timer); }
   };
-  try {
-    const winner = await Promise.any(models.map(attempt));
-    controllers.forEach((c) => c.abort());
+  // v71 race: first BOLD preview wins at once. A weak-art preview is
+  // kept as best-available and given a 12s grace window for a bolder
+  // model to beat it; after that (or when all settle) the best weak
+  // preview is returned instead of failing. Only a race with NO valid
+  // preview at all returns 502.
+  const settled = await new Promise((resolve) => {
+    let pending = models.length, bestWeak = null, grace = null, done = false;
+    const errors = [];
+    const finish = (winner) => {
+      if (done) return; done = true;
+      if (grace) clearTimeout(grace);
+      controllers.forEach((c) => c.abort());
+      resolve({ winner, errors });
+    };
+    models.forEach((model, i) => {
+      attempt(model, i).then((cand) => {
+        if (!aiImagesAsked || cand._svgGood >= 2) return finish(cand);
+        if (!bestWeak || cand._svgGood > bestWeak._svgGood) bestWeak = cand;
+        if (!grace) grace = setTimeout(() => finish(bestWeak), 12000);
+        if (--pending === 0) finish(bestWeak);
+      }).catch((e) => {
+        errors.push(String(e?.message || e));
+        if (--pending === 0) finish(bestWeak);
+      });
+    });
+  });
+  if (settled.winner) {
+    const { _svgGood, ...winner } = settled.winner;
     return res.status(200).json(winner);
-  } catch (err) {
-    const detail = (err?.errors || []).map((e) => String(e?.message || e)).join(" | ").slice(0, 400);
-    return res.status(502).json({ error: "AI preview failed", detail });
   }
+  return res.status(502).json({ error: "AI preview failed",
+    detail: settled.errors.join(" | ").slice(0, 400) });
 }
