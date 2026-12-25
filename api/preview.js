@@ -316,6 +316,14 @@ export default async function handler(req, res) {
     /marquee|rolling text|scrolling text|ticker/.test(
       String(brief?.originalBrief || "").toLowerCase()) ||
     /"rolling-text"/.test(briefText);
+  // v68 AI-images: Adaption hosted models output TEXT only (image is an
+  // input modality; no image-generation model/endpoint exists — verified
+  // docs.adaptionlabs.ai/inference-stacks/models 2026-12-25). So when the
+  // brief asks for AI-generated images, the Adaption preview model itself
+  // draws the imagery as rich inline SVG illustration. Adaption-only, no
+  // external image service, no extra credits beyond the preview call.
+  const aiImagesAsked = /ai[- ]generated|generate[^.]{0,40}(image|photo|picture)|ai (images?|photos?|pictures?|art)|images? (yourself|for the|of people)|people(s)? (as )?background|background image/.test(
+    String(brief?.originalBrief || "").toLowerCase());
   const gridAsked = references.length > 0 ||
     /\bgrid\b|category blocks|product blocks/.test(
       String(brief?.originalBrief || "").toLowerCase());
@@ -340,6 +348,9 @@ ${named.length
   : `- Colours: none named in the brief — neutral grey/white with a dashed "colours to be confirmed" note.`}
 - Rejected features must NOT appear. Unclear features appear only as dashed "to be confirmed" placeholders.
 - If the brief says images blank/later, use dotted blank placeholder areas labelled "image to come" — a full grid of empty blocks is exactly right, do not skip the blocks.
+${aiImagesAsked
+  ? `- AI IMAGES ASKED: the client explicitly wants AI-generated images. You cannot emit photos, so DRAW the imagery yourself as rich inline SVG illustration (this is the AI-generated image): (1) hero background scene — layered gradients, glowing shapes and elegant human silhouettes in motion if people were asked, premium colour palette from the brief; (2) one detailed product illustration per product/item (e.g. a sneaker drawn with paths: sole, upper, swoosh-like accent, laces, shading, shadow) — each a different colourway/angle. Use <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;display:block"> with defs/linearGradient/radialGradient, opacity layers and soft shadows. NO "[AI generated image to come]" text, NO empty dotted boxes where an AI image was asked. Under the hero add a tiny caption: "AI-generated illustration by Adaption — illustrative, final photos to be confirmed". Invented product names/prices still banned unless brief asked you to generate data; prices stay "₹ ?" unless brief gave them.`
+  : ``}
 ${logos.length
   ? `- LOGO ATTACHED (${logos.length}): the client's actual logo image(s) are attached (labelled below). You MUST put <img src="LOGO_DATA_URL" alt="logo" style="height:44px;width:auto;max-width:170px;object-fit:contain"> in the header/nav (exact placeholder text LOGO_DATA_URL — the server swaps in the FIRST real logo).${logos.length > 1 ? " Further logos are alternates: LOGO2_DATA_URL / LOGO3_DATA_URL, footer/about only." : ""} Never draw a dashed "[logo:?]" box when a logo is attached.`
   : `- No logo attached: unknown logo = a dashed box "[logo:?]".`}
@@ -356,7 +367,7 @@ ${marqueeAsked
 - Include the architecture's nav, its hero, main content sections matching confirmed type/features, and a footer with placeholders.
 - Make it genuinely beautiful: strong hierarchy, generous spacing, refined type (system serif/sans stacks), subtle borders/shadows. Responsive-ish, max-width container.
 - Add a small dashed strip at top: "Preview from confirmed details only — dashed = to be confirmed".
-Keep the whole document compact: under ~11,000 characters, concise CSS with short class names; repeated blocks must be compact markup. Speed matters, but completeness matters more: logo, every product image, every named colour, and the reference blocks must all be there.
+Keep the whole document compact: under ~${aiImagesAsked ? '17,000' : '11,000'} characters, concise CSS with short class names; repeated blocks must be compact markup. Speed matters, but completeness matters more: logo, every product image, every named colour, and the reference blocks must all be there.
 Return ONLY the HTML document, no markdown fences, no explanation.`;
 
   // Label every attached image so the model knows which is a logo,
@@ -401,7 +412,7 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
       const r = await fetch(ENDPOINT, {
         method: "POST", signal: controllers[i].signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.trim()}` },
-        body: JSON.stringify({ model, instructions, input, temperature: 0.7, max_output_tokens: 2400, store: false }),
+        body: JSON.stringify({ model, instructions, input, temperature: 0.7, max_output_tokens: aiImagesAsked ? 3800 : 2400, store: false }),
       });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body?.error?.message || `HTTP ${r.status}`);
@@ -434,6 +445,7 @@ Return ONLY the HTML document, no markdown fences, no explanation.`;
         imagesUsed: images.length,
         namedColours: named.map((c) => c.name),
         colourBarInjected: ensured.injected,
+        aiImagesAsked, aiSvgIllustrations: (html.match(/<svg[\s>]/gi) || []).length,
       } };
     } finally { clearTimeout(timer); }
   };
