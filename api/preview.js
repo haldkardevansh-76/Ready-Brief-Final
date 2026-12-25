@@ -258,6 +258,118 @@ function guard(req,res,limit=20,daily=5000){
   return true;
 }
 
+
+// ---- v69 single-element edit mode -------------------------------------
+// Same preview, ONE element changed. Embedded data: images are swapped
+// for tokens before the model sees the document (they would blow the
+// context) and restored after; a result that drops a token, loses the
+// body, or diffs too far from the original (a redesign in disguise)
+// is rejected so another model in the race can win — or the edit
+// fails honestly and the user's preview stays untouched.
+function extractDataImages(html){
+  const images=[];
+  const out=String(html).replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g,(m)=>{
+    const token=`__BRIEFREADY_IMG_${images.length}__`;
+    images.push(m); return token;
+  });
+  return {html:out, images};
+}
+function restoreDataImages(html, images){
+  let out=String(html);
+  images.forEach((img,i)=>{ out=out.split(`__BRIEFREADY_IMG_${i}__`).join(img); });
+  return out;
+}
+function diffTokens(html){
+  return String(html).toLowerCase()
+    .replace(/__briefready_img_\d+__/g," img ")
+    .match(/<[^>]+>|[a-z0-9₹%]+/g) || [];
+}
+function multisetDice(a,b){
+  if(!a.length && !b.length) return 1;
+  const counts=new Map();
+  a.forEach(t=>counts.set(t,(counts.get(t)||0)+1));
+  let common=0;
+  b.forEach(t=>{ const c=counts.get(t)||0; if(c>0){common++; counts.set(t,c-1);} });
+  return (2*common)/(a.length+b.length);
+}
+function editDiffStats(before, after){
+  const sim=multisetDice(diffTokens(before), diffTokens(after));
+  const tagsBefore=String(before).toLowerCase().match(/<\/?[a-z][a-z0-9-]*/g)||[];
+  const tagsAfter=String(after).toLowerCase().match(/<\/?[a-z][a-z0-9-]*/g)||[];
+  const tagSim=multisetDice(tagsBefore, tagsAfter);
+  const lenRatio=after.length/Math.max(1,before.length);
+  return {similarity:sim, tagSimilarity:tagSim, lenRatio};
+}
+async function handlePreviewEdit(req,res,key){
+  const instruction=String(req.body?.editInstruction||"").trim().slice(0,500);
+  if(instruction.length<3)
+    return res.status(400).json({error:"Describe the one change first — e.g. “make the hero heading gold”."});
+  if(isGibberish(instruction))
+    return res.status(400).json({error:"That edit instruction looks like gibberish — describe one element change in plain words.",code:"gibberish"});
+  const rawCurrent=String(req.body?.currentHtml||"");
+  if(rawCurrent.length>120000)
+    return res.status(400).json({error:"Preview is too large to edit — press Redesign for a fresh, smaller design."});
+  const current=sanitise(rawCurrent);
+  if(!/<body[\s>]/i.test(current) || current.length<400)
+    return res.status(400).json({error:"No valid preview to edit — debrief first and wait for Preview is ready."});
+  const {html:tokenised, images}=extractDataImages(current);
+  if(tokenised.length>40000)
+    return res.status(400).json({error:"Preview is too large to edit — press Redesign for a fresh, smaller design."});
+  const briefText=String(req.body?.brief?.originalBrief||"").slice(0,1000);
+  const instructions=`You are BriefReady's preview editor. The user has an AI-designed preview page (full HTML below) and wants ONE specific element changed. Return the SAME document with ONLY that change applied.
+
+EDIT REQUEST (apply exactly this, nothing else): ${instruction}
+${briefText?`Original client brief (context only): ${briefText}\n`:""}
+HARD RULES:
+- Same design: identical layout, sections, order, colours, fonts, spacing, class names and copy everywhere EXCEPT the one element the request names.
+- Do NOT redesign, restyle, reorder, add or remove sections, or "improve" anything unasked. A different-looking page is a failure.
+- If the request names a colour/text/size/position, change only that property of that element (inline style or its existing CSS rule).
+- If the named element is ambiguous, pick the single closest matching element and change only it.
+- Keep every __BRIEFREADY_IMG_n__ token exactly where it is (they are the client's real logo/product images).
+- Keep the dashed "Preview from confirmed details only" strip and all to-be-confirmed placeholders unless the request explicitly targets them.
+- No JavaScript, no external resources. Return ONLY the complete HTML document, no markdown fences, no explanation.`;
+  const input="Current preview HTML:\n"+tokenised;
+  const models=["gemma-4-26b-a4b-it","deepseek-v4.1-flash-1017",MODEL,"qwen4-35b-a3b"];
+  const controllers=models.map(()=>new AbortController());
+  const maxTokens=Math.min(8000, Math.max(3000, Math.ceil(tokenised.length/2.6)));
+  const attempt=async(model,i)=>{
+    const timer=setTimeout(()=>controllers[i].abort(),50000);
+    try{
+      const r=await fetch(ENDPOINT,{method:"POST",signal:controllers[i].signal,
+        headers:{"Content-Type":"application/json",Authorization:`Bearer ${key.trim()}`},
+        body:JSON.stringify({model,instructions,input,temperature:0.2,max_output_tokens:maxTokens,store:false})});
+      const body=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(body?.error?.message||`HTTP ${r.status}`);
+      let html=sanitise(outputTextOf(body));
+      const visible=html.replace(/<style[\s\S]*?<\/style>/gi," ")
+        .replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+      if(!/<body[\s>]/i.test(html)||visible.length<=50||html.length<400)
+        throw new Error(`${model}: invalid edited preview`);
+      for(let n=0;n<images.length;n++)
+        if(!html.includes(`__BRIEFREADY_IMG_${n}__`))
+          throw new Error(`${model}: dropped an attached image`);
+      const stats=editDiffStats(tokenised, html);
+      if(stats.similarity<0.72||stats.tagSimilarity<0.75||stats.lenRatio<0.6||stats.lenRatio>1.6)
+        throw new Error(`${model}: changed too much (${Math.round(stats.similarity*100)}% same) — rejected, preview unchanged`);
+      html=restoreDataImages(html, images);
+      const usage=body.usage||{};
+      return {html, meta:{mode:"edit", editInstruction:instruction,
+        model:body.model||model,
+        diffSimilarity:Math.round(stats.similarity*1000)/1000,
+        tagSimilarity:Math.round(stats.tagSimilarity*1000)/1000,
+        costUsd:usage.cost??null, creditsSpent:usage.cost??null}};
+    }finally{clearTimeout(timer);}
+  };
+  try{
+    const winner=await Promise.any(models.map(attempt));
+    controllers.forEach(c=>c.abort());
+    return res.status(200).json(winner);
+  }catch(err){
+    const detail=(err?.errors||[]).map(e=>String(e?.message||e)).join(" | ").slice(0,400);
+    return res.status(502).json({error:"AI preview edit failed — your preview is unchanged",detail});
+  }
+}
+
 export default async function handler(req, res) {
   if(req.method==="POST" && !guard(req,res,20)) return;
   res.setHeader("Cache-Control", "no-store");
@@ -268,6 +380,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   if (!key) return res.status(503).json({ ok: false, keyConfigured: false, error: "ADAPTION_API_KEY not set on server" });
 
+  if (req.body?.mode === "edit") return handlePreviewEdit(req, res, key);
   const brief = req.body?.brief || {};
   const _bt=String(brief.originalBrief||brief.originalText||brief.text||brief.prompt||""); if(_bt && isGibberish(_bt)) return res.status(400).json({error:"Please use a proper prompt / client message",code:"gibberish"});
   const runSeed = String(req.body?.runSeed || Math.random()).slice(0, 64);

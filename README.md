@@ -189,3 +189,21 @@ display. If the API key/backend is unavailable, analysis stops with an error; no
    If the API is unreachable a labelled local clause diff runs instead.
    Honest limit: the baseline lives on this device; export/import saved
    briefs to move it.
+
+## v69 — edit one element, same preview
+
+When a preview is ready, the popup's **Edit one thing** box takes one
+instruction ("make the hero heading gold", "logo bada karo"). The
+current preview HTML + instruction go to `api/preview.js` in edit mode;
+the model must return the same document with only that element changed.
+Embedded logo/product images travel as tokens and are restored
+server-side. A diff guard rejects results that change too much
+(<72% token similarity or <75% tag similarity — a redesign in
+disguise), drop an attached image, or come back blank; the old preview
+then stays untouched and the exact error shows in the top banner.
+Applied edits stack (max 10) with **Undo edit** restoring the previous
+version exactly; the edited preview is saved with the brief. The
+client approval page is a premium card layout (gradient hero, colour-
+coded verdict cards, full-width answer/name inputs, prominent Approve,
+styled return-link success card with WhatsApp pill), and the
+scope-creep guard now sits directly after the approval-link box.

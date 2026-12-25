@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="briefready-build" content="20261225-aiimages-v68">
-<!-- Export cache-busting: reference style.css?v=20261225-aiimages-v68 and script.js?v=20261225-aiimages-v68 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261225-previewedit-v69">
+<!-- Export cache-busting: reference style.css?v=20261225-previewedit-v69 and script.js?v=20261225-previewedit-v69 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -47,7 +47,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261225-aiimages-v68">
+<link rel="stylesheet" href="style.css?v=20261225-previewedit-v69">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -309,6 +309,18 @@
           </div>
           <div id="approvalRecord" aria-live="polite"></div>
         </div>
+    <div class="scope-box" aria-labelledby="h-scope">
+      <h3 id="h-scope">Scope-creep guard — check a new request</h3>
+      <p class="sub">Paste the mid-build change request. It is diffed against the client-approved brief: genuinely new work is flagged, unchanged scope is shown as unchanged, and clarity re-opens before extra work starts.</p>
+      <p id="scopeBaselineNote" aria-live="polite">No approved baseline yet — import a client sign-off above and it is saved here automatically.</p>
+      <div class="row"><button type="button" id="scopeUseCurrentBtn" disabled aria-describedby="scopeBaselineNote">Use current approved brief as baseline</button></div>
+      <textarea id="scopeInput" placeholder="Example only — paste the client’s new request here, e.g. “Online ordering bhi add kar do…”" aria-label="New change request to check against approved brief"></textarea>
+      <div class="row">
+        <button type="button" class="primary" id="scopeCheckBtn" disabled aria-describedby="scopeBaselineNote">Check against approved brief</button>
+        <span class="sub">We compare with AI first. If that fails, a simpler on-device check runs and is clearly labelled.</span>
+      </div>
+      <div id="scopeResult" aria-live="polite"></div>
+    </div>
         <div class="suggestions" id="suggestionsBox" hidden aria-labelledby="h-suggestions">
           <h4 id="h-suggestions">Suggestions to strengthen this idea</h4>
           <p class="sug-sub">Client approved ✓ — here are 5 ideas worth adding to the existing prompt. Tick the ones you like, then add them into the design blueprint and the handoff pack so whoever builds next includes them.</p>
@@ -385,7 +397,7 @@
       <div>
         <h2 id="h-next" data-num="05">Final round — promised, now live</h2>
         <p class="coming-soon-tag"><strong>3 promised features · live now</strong></p>
-        <p class="hint-line">The one-click handoff pack is live now — DESIGN-BLUEPRINT.md inside it is the designer’s starting file. Download it from The clean prompt above. The three Round 3 improvements are built into this page — use them above and in the scope guard below.</p>
+        <p class="hint-line">The one-click handoff pack is live now — DESIGN-BLUEPRINT.md inside it is the designer’s starting file. Download it from The clean prompt above. The three Round 3 improvements are built into this page — use them above — approval link and scope guard sit together after Ask, answer, approve.</p>
       </div>
     </div>
     <ol class="next-list">
@@ -445,18 +457,6 @@
         </div>
       </li>
     </ol>
-    <div class="scope-box" aria-labelledby="h-scope">
-      <h3 id="h-scope">Scope-creep guard — check a new request</h3>
-      <p class="sub">Paste the mid-build change request. It is diffed against the client-approved brief: genuinely new work is flagged, unchanged scope is shown as unchanged, and clarity re-opens before extra work starts.</p>
-      <p id="scopeBaselineNote" aria-live="polite">No approved baseline yet — import a client sign-off above and it is saved here automatically.</p>
-      <div class="row"><button type="button" id="scopeUseCurrentBtn" disabled aria-describedby="scopeBaselineNote">Use current approved brief as baseline</button></div>
-      <textarea id="scopeInput" placeholder="Example only — paste the client’s new request here, e.g. “Online ordering bhi add kar do…”" aria-label="New change request to check against approved brief"></textarea>
-      <div class="row">
-        <button type="button" class="primary" id="scopeCheckBtn" disabled aria-describedby="scopeBaselineNote">Check against approved brief</button>
-        <span class="sub">We compare with AI first. If that fails, a simpler on-device check runs and is clearly labelled.</span>
-      </div>
-      <div id="scopeResult" aria-live="polite"></div>
-    </div>
   </section>
 
   <footer>
@@ -494,6 +494,16 @@
     <button type="button" id="previewPopupRedesign" hidden>Redesign</button>
     <button type="button" class="primary" id="previewPopupRetry" hidden>Retry preview</button>
   </div>
+  <div class="pp-edit" id="previewEditBox" hidden>
+    <label for="previewEditInput">Edit one thing — same design, only this changes</label>
+    <textarea id="previewEditInput" rows="2" maxlength="500" placeholder="e.g. Make the hero heading gold · logo bada karo · change button text to Order Now"></textarea>
+    <div class="pp-edit-actions">
+      <button type="button" class="pp-edit-apply" id="previewEditApply">Apply edit</button>
+      <button type="button" id="previewEditUndo" hidden>Undo edit</button>
+      <span class="pp-edit-ver" id="previewEditVersion" aria-live="polite"></span>
+    </div>
+    <p class="pp-edit-note">Uses AI credits. Everything else stays exactly as it is — if AI changes too much, the edit is rejected and your preview stays untouched.</p>
+  </div>
 </div>
 <div class="new-entry-popup" id="newEntryPopup" role="alertdialog" aria-labelledby="newEntryTitle" aria-describedby="newEntrySub" hidden>
   <button type="button" class="ne-close" id="newEntryClose" aria-label="Dismiss new entry popup">✕</button>
@@ -513,7 +523,7 @@
 </div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261225-aiimages-v68. It is independent of the
+     script.js?v=20261225-previewedit-v69. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -522,7 +532,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261225-aiimages-v68";
+  var BUILD = "20261225-previewedit-v69";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
@@ -762,7 +772,7 @@
   });
 })();
 </script>
-<script defer src="script.js?v=20261225-aiimages-v68"></script>
-<script defer src="final-features.js?v=20261225-aiimages-v68"></script>
+<script defer src="script.js?v=20261225-previewedit-v69"></script>
+<script defer src="final-features.js?v=20261225-previewedit-v69"></script>
 </body>
 </html>

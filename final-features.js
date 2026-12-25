@@ -850,11 +850,15 @@
     if (intro) intro.style.display = "none";
     if (doc && doc.body) doc.body.classList.add("client-approval-mode");
   }
-  function listHtml(title, arr) {
+  function listHtml(title, arr, kind) {
     if (!arr || !arr.length) return "";
-    return "<h4>" + escHtml(title) + "</h4><ul>" + arr.map(function (t) {
-      return "<li>" + escHtml(t) + "</li>";
-    }).join("") + "</ul>";
+    var icon = { confirmed: "✓", unclear: "?", missing: "!", rejected: "✕" }[kind] || "•";
+    return "<section class=\"ca-card ca-" + kind + "\">" +
+      "<h4><span class=\"ca-chip\" aria-hidden=\"true\">" + icon + "</span>" +
+      escHtml(title) + "<span class=\"ca-count\">" + arr.length + "</span></h4>" +
+      "<ul>" + arr.map(function (t) {
+        return "<li>" + escHtml(t) + "</li>";
+      }).join("") + "</ul></section>";
   }
   function renderClientApproval(payload) {
     var wrap = el("clientApproval"), body = el("clientApprovalBody");
@@ -869,37 +873,62 @@
       return (a.priority === "must" ? 0 : 1) - (b.priority === "must" ? 0 : 1);
     });
     body.innerHTML =
-      "<h3>Please confirm this brief" +
-        (payload.clientName ? " — " + escHtml(payload.clientName) : "") +
-        "</h3>" +
-      "<p>Read what we understood, answer the questions, then approve. " +
-      "Nothing is built until you approve. Clarity right now: <b>" +
-        escHtml(payload.clarity == null ? "not scored" : payload.clarity + "/100") +
-        "</b>.</p>" +
-      "<h4>Your message</h4><p style=\"white-space:pre-wrap\">" +
-        escHtml(payload.brief || "") + "</p>" +
-      listHtml("Confirmed — we will build exactly this", payload.confirmed) +
-      listHtml("Still unclear", payload.unclear) +
-      listHtml("Still missing", payload.missing) +
-      listHtml("Not included (you said no to these)", payload.rejected) +
+      "<div class=\"ca-hero\">" +
+        "<p class=\"ca-eyebrow\">BriefReady · client approval</p>" +
+        "<h3>Please confirm this brief" +
+          (payload.clientName ? " — " + escHtml(payload.clientName) : "") +
+          "</h3>" +
+        "<p class=\"ca-lede\">Read what we understood, answer the questions, " +
+        "then approve. <b>Nothing is built until you approve.</b></p>" +
+        "<p class=\"ca-clarity\">Clarity right now <b>" +
+          escHtml(payload.clarity == null ? "not scored" : payload.clarity + "/100") +
+          "</b>" + (payload.clarity != null && payload.clarity >= 70
+            ? " — clear enough to build once you approve."
+            : " — your answers below raise it.") + "</p>" +
+        "<ol class=\"ca-steps\"><li>1 · Check</li><li>2 · Answer</li>" +
+        "<li>3 · Approve</li></ol>" +
+      "</div>" +
+      "<section class=\"ca-card ca-message\"><h4>" +
+        "<span class=\"ca-chip\" aria-hidden=\"true\">✉</span>Your message</h4>" +
+        "<p class=\"ca-brief\">" + escHtml(payload.brief || "") + "</p></section>" +
+      listHtml("Confirmed — we will build exactly this", payload.confirmed, "confirmed") +
+      listHtml("Still unclear", payload.unclear, "unclear") +
+      listHtml("Still missing", payload.missing, "missing") +
+      listHtml("Not included (you said no to these)", payload.rejected, "rejected") +
       (questions.length
-        ? "<h4>Questions for you</h4>" + questions.map(function (q, i) {
+        ? "<section class=\"ca-card ca-questions\"><h4>" +
+          "<span class=\"ca-chip\" aria-hidden=\"true\">?</span>Questions for you" +
+          "<span class=\"ca-count\">" + questions.length + "</span></h4>" +
+          "<p class=\"ca-q-note\">Short answers are fine — a date, price, " +
+          "colour or yes/no counts.</p>" +
+          questions.map(function (q, i) {
             var must = q.priority === "must";
-            return "<div class=\"q-row" + (must ? " must" : "") + "\">" +
-              "<span class=\"prio " + (must ? "prio-must" : "prio-should") +
-              "\">" + (must ? "Must answer" : "Helpful") + "</span>" +
-              "<p>" + escHtml(q.q) + "</p>" +
-              "<input type=\"text\" data-client-answer=\"" + i +
-              "\" placeholder=\"Your answer…\" aria-label=\"Answer: " +
-              escHtml(q.q) + "\"></div>";
-          }).join("")
-        : "<p>No open questions — just approve below.</p>") +
-      "<p><label>Your name <input type=\"text\" id=\"clientApproverName\" " +
-        "autocomplete=\"name\" placeholder=\"e.g. Rahul Sharma\"></label></p>" +
-      "<p><label><input type=\"checkbox\" id=\"clientApproveCheck\"> " +
-        "I confirm the brief above is correct and approve starting the build.</label></p>" +
-      "<p><button type=\"button\" class=\"primary\" id=\"clientApproveBtn\">" +
-        "Approve ✓</button></p>" +
+            return "<div class=\"ca-q" + (must ? " must" : "") + "\">" +
+              "<div class=\"ca-q-head\"><span class=\"ca-q-num\">" + (i + 1) +
+              "</span><span class=\"prio " + (must ? "prio-must" : "prio-should") +
+              "\">" + (must ? "Must answer" : "Helpful") + "</span></div>" +
+              "<label class=\"ca-q-label\" for=\"clientAnswer" + i + "\">" +
+              escHtml(q.q) + "</label>" +
+              "<input type=\"text\" id=\"clientAnswer" + i +
+              "\" data-client-answer=\"" + i +
+              "\" placeholder=\"Your answer…\" autocomplete=\"off\"></div>";
+          }).join("") + "</section>"
+        : "<section class=\"ca-card ca-questions\"><p class=\"ca-no-q\">" +
+          "No open questions — just approve below.</p></section>") +
+      "<section class=\"ca-card ca-signoff\">" +
+        "<h4><span class=\"ca-chip\" aria-hidden=\"true\">✓</span>Your approval</h4>" +
+        "<label class=\"ca-name-label\" for=\"clientApproverName\">Your name</label>" +
+        "<input type=\"text\" id=\"clientApproverName\" " +
+          "autocomplete=\"name\" placeholder=\"e.g. Rahul Sharma\">" +
+        "<label class=\"ca-check\" for=\"clientApproveCheck\">" +
+          "<input type=\"checkbox\" id=\"clientApproveCheck\">" +
+          "<span>I confirm the brief above is correct and approve " +
+          "starting the build.</span></label>" +
+        "<button type=\"button\" class=\"ca-approve-btn\" id=\"clientApproveBtn\">" +
+          "Approve ✓</button>" +
+        "<p class=\"ca-signoff-note\">You will get a return link to send " +
+        "back — that link is the sign-off that unlocks the build.</p>" +
+      "</section>" +
       "<div id=\"clientApprovalResult\" aria-live=\"polite\"></div>";
     safe(function () {
       wrap.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -974,17 +1003,26 @@
           var result = el("clientApprovalResult");
           if (result) {
             result.innerHTML =
-              "<p><b>Approved ✓ Thank you, " + escHtml(name) + ".</b> " +
-              "Send this return link back to us (copy, WhatsApp, or " +
-              "download the JSON) — the build unlocks once we import it.</p>" +
-              "<p><textarea id=\"clientReturnLink\" readonly rows=\"4\" " +
-              "style=\"width:100%\">" + escHtml(link) + "</textarea></p>" +
-              "<p><button type=\"button\" id=\"clientCopyReturnBtn\">Copy return link</button> " +
-              "<a id=\"clientWaReturnLink\" target=\"_blank\" rel=\"noopener\" href=\"" +
+              "<div class=\"ca-success\">" +
+              "<p class=\"ca-success-title\">Approved ✓ Thank you, " +
+                escHtml(name) + ".</p>" +
+              "<p class=\"ca-success-sub\">Send this return link back to us " +
+              "— the build unlocks once we import it.</p>" +
+              "<label class=\"ca-return-label\" for=\"clientReturnLink\">" +
+              "Your approval return link</label>" +
+              "<textarea id=\"clientReturnLink\" readonly rows=\"4\">" +
+                escHtml(link) + "</textarea>" +
+              "<div class=\"ca-return-actions\">" +
+              "<button type=\"button\" class=\"ca-pill ca-pill-copy\" " +
+                "id=\"clientCopyReturnBtn\">Copy return link</button>" +
+              "<a class=\"ca-pill ca-pill-wa\" id=\"clientWaReturnLink\" " +
+                "target=\"_blank\" rel=\"noopener\" href=\"" +
                 escHtml("https://wa.me/?text=" + encodeURIComponent(
                   "I approved the brief ✓ Here is my approval link:\n" + link)) +
-              "\">Send on WhatsApp</a> " +
-              "<button type=\"button\" id=\"clientDownloadReturnBtn\">Download approval JSON ↓</button></p>";
+              "\">Send on WhatsApp ↗</a>" +
+              "<button type=\"button\" class=\"ca-pill\" " +
+                "id=\"clientDownloadReturnBtn\">Download approval JSON ↓</button>" +
+              "</div></div>";
             var copyBtn = el("clientCopyReturnBtn");
             if (copyBtn) copyBtn.addEventListener("click", function () {
               copyOwn(link, "Return link copied ✓ — send it back to us.");
@@ -1204,7 +1242,7 @@
       updateScopeBaselineNote();
       setText("approvalNote2",
         status === "approved"
-          ? "Approved by " + payload.approver + " ✓ — baseline saved for the scope-creep guard below."
+          ? "Approved by " + payload.approver + " ✓ — baseline saved for the scope-creep guard right below the approval box."
           : "Approval recorded as pending (" + status + "). " +
             (status === "pending-clarity"
               ? "Rescan verdict with the answers to re-score clarity."

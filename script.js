@@ -282,7 +282,7 @@ var state = {
   aiFlags:null, analysisError:"", lastImageSent:null,
   aiBrief:null, lastRunSeed:"", previewStale:false,
   suggestions:[], addedSuggestions:[], clientName:"",
-  preview:{status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:""}
+  preview:{status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:"", versions:[], editCount:0, editing:false}
 };
 var BUILD_GATE = 70;
 /* Multi-attach caps: 3 logo/product images, 4 reference screenshots,
@@ -770,7 +770,7 @@ function resetAnalysisToEmpty(keepError){
   state.suggestions = []; state.addedSuggestions = [];
   if (typeof hideNewEntryPopup === "function") hideNewEntryPopup(true);
   if (typeof renderSuggestions === "function") renderSuggestions();
-  state.preview = {status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:"", retrying:false};
+  state.preview = {status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:"", retrying:false, versions:[], editCount:0, editing:false};
   if (typeof previewPopupDismissedKey !== "undefined") previewPopupDismissedKey = "";
   if (!keepError) state.analysisError = "";
   state.lastSource = ""; state.detectedArch = ""; state.detectedVar = "";
@@ -1744,7 +1744,7 @@ function startPreviewTimer(runId){
 }
 function previewState(){
   if (!state.preview)
-    state.preview = {status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:"", retrying:false};
+    state.preview = {status:"empty", html:"", meta:null, error:"", runNo:0, redesigns:0, seed:"", retrying:false, versions:[], editCount:0, editing:false};
   return state.preview;
 }
 /* Some models / API layers return the preview document entity-encoded
@@ -1875,7 +1875,7 @@ function previewLabel(){
 var previewPopupDismissedKey = "";
 function previewPopupKey(){
   var p = previewState();
-  return (p.runNo || 0) + "|" + (p.redesigns || 0) + "|" + p.status;
+  return (p.runNo || 0) + "|" + (p.redesigns || 0) + "|" + p.status + "|" + (p.editCount || 0);
 }
 function syncPreviewVisibility(){
   return !!(state.analyzed && state.briefText && state.briefText.trim());
@@ -1904,6 +1904,7 @@ function renderPreviewPopup(){
     "|" + (p.error || "") + "|" + cost + "|" + (p.savedToBriefs ? "saved" : "") +
     "|" + (p.meta && p.meta.logoEmbedded ? "logo" : "") +
     "|" + ((p.meta && p.meta.namedColours) || []).join(",") +
+    "|" + (p.editing ? "editing" : "") + "|v" + ((p.versions || []).length) +
     "|" + (p.meta && p.meta.productsEmbedded ? "prod" + p.meta.productsEmbedded : "") +
     "|" + (p.meta && p.meta.referencesUsed ? "ref" + p.meta.referencesUsed
            : p.meta && p.meta.referenceUsed ? "ref" : "");
@@ -1943,7 +1944,8 @@ function renderPreviewPopup(){
                     : "Reference section blocks recreated with blank image boxes.") : "") +
               (p.savedToBriefs
                 ? " Saved with this brief on this device only — you can close this popup and reopen the preview anytime from Saved briefs below (See preview)."
-                : " Keep this tab open to reopen it — this preview could not be saved on this device."))
+                : " Keep this tab open to reopen it — this preview could not be saved on this device.") +
+              " Want one thing changed? Use Edit one thing below — same design, only that element changes.")
         : p.blocked
           ? (p.error || PROPER_PROMPT_MSG)
           : ((p.error || "The preview request failed.") +
@@ -1953,6 +1955,7 @@ function renderPreviewPopup(){
     $("previewPopupRedesign").hidden = p.status !== "ready";
     $("previewPopupRetry").hidden = p.status !== "error" || !!p.blocked;
   }
+  syncPreviewEditBox();
   /* Meta refreshes every timer tick while generating (elapsed), and
      shows cost/model once ready. */
   $("previewPopupMeta").textContent =
@@ -1988,6 +1991,135 @@ function openPreviewInNewTab(){
   toast("Preview opened in a new tab — run #" + p.runNo +
     (p.redesigns ? " · redesign " + p.redesigns : "") + ".");
 }
+
+
+/* ============ v69: edit ONE element, same design ============
+   The current preview HTML + one instruction go to /api/preview
+   (mode:"edit"). The server instructs the model to return the SAME
+   document with only that element changed and rejects results whose
+   diff is too large (redesign in disguise) — the old preview then
+   stays untouched. Every applied edit pushes the previous version
+   onto a stack (max 10) so Undo restores it exactly. */
+function syncPreviewEditBox(){
+  var box = $("previewEditBox");
+  if (!box) return;
+  var p = previewState();
+  var show = p.status === "ready" && !!p.html;
+  box.hidden = !show;
+  if (!show) return;
+  var input = $("previewEditInput"), apply = $("previewEditApply"),
+      undo = $("previewEditUndo"), ver = $("previewEditVersion");
+  if (input) input.disabled = !!p.editing;
+  if (apply){
+    apply.disabled = !!p.editing;
+    apply.textContent = p.editing ? "Editing…" : "Apply edit";
+  }
+  if (undo) undo.hidden = !(p.versions && p.versions.length) || !!p.editing;
+  if (ver) ver.textContent = p.editing
+    ? "AI is changing only that element…"
+    : (p.editCount ? "Edit " + p.editCount + " applied · same design" : "");
+  var see = $("seePreviewBtn"), re = $("previewPopupRedesign");
+  if (see) see.disabled = !!p.editing;
+  if (re) re.disabled = !!p.editing;
+}
+function applyPreviewEdit(){
+  var p = previewState();
+  var input = $("previewEditInput");
+  var instruction = input ? String(input.value || "").trim() : "";
+  if (p.status !== "ready" || !p.html){
+    errorToast("No preview to edit yet — debrief first, wait for Preview is ready, then edit one thing.");
+    return;
+  }
+  if (p.editing) return;
+  if (instruction.length < 3){
+    errorToast("Describe the one change first — e.g. “make the hero heading gold” or “logo bada karo”.");
+    if (input) input.focus();
+    return;
+  }
+  if (instruction.length > 500){
+    errorToast("That edit is too long — describe ONE element change in under 500 characters.");
+    return;
+  }
+  var previousHtml = p.html, previousMeta = p.meta;
+  p.editing = true;
+  previewPopupDismissedKey = "";
+  renderGhost();
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var abortTimer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 65000) : null;
+  fetch("/api/preview", {
+    method:"POST", cache:"no-store",
+    headers:{"Content-Type":"application/json", "Accept":"application/json"},
+    body:JSON.stringify({mode:"edit", editInstruction:instruction,
+      currentHtml:previousHtml,
+      brief:{originalBrief:state.briefText || ""}}),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(function(r){
+    return r.text().then(function(body){
+      var data = null;
+      try{ data = JSON.parse(body); }catch(e){}
+      if (!r.ok || !data || data.error || !data.html){
+        var detail = data && (data.detail || data.error)
+          ? cleanBackendText(data.detail || data.error) : "";
+        throw new Error("Preview edit failed (" + r.status + ")" +
+          (detail ? ": " + detail : "") +
+          " — your preview is unchanged.");
+      }
+      var decoded = validatePreviewHtml(data.html);
+      if (!decoded)
+        throw new Error("Preview edit came back blank or unreadable — your preview is unchanged.");
+      data.html = decoded;
+      return data;
+    });
+  }).then(function(data){
+    if (abortTimer) clearTimeout(abortTimer);
+    p.editing = false;
+    if (p.html !== previousHtml){ renderGhost(); return; } /* superseded */
+    p.versions = (p.versions || []).concat([{html:previousHtml,
+      meta:previousMeta, instruction:instruction}]).slice(-10);
+    p.html = String(data.html);
+    p.meta = Object.assign({}, previousMeta || {}, data.meta || {});
+    p.editCount = (p.editCount || 0) + 1;
+    if (input) input.value = "";
+    var savedOk = saveCurrentBriefPreview();
+    renderGhost();
+    var sim = data.meta && data.meta.diffSimilarity != null
+      ? " (" + Math.round(data.meta.diffSimilarity * 100) + "% of the design untouched)" : "";
+    toast("Edit applied — same design, only that element changed" + sim +
+      (savedOk ? ", saved in Saved briefs" : "") +
+      ". Press See preview to view it, or Undo edit to go back.");
+  }).catch(function(err){
+    if (abortTimer) clearTimeout(abortTimer);
+    p.editing = false;
+    renderGhost();
+    errorToast(err && err.name === "AbortError"
+      ? "Preview edit timed out — your preview is unchanged. Try the same edit again."
+      : ((err && err.message) || "Preview edit failed — your preview is unchanged."));
+  });
+}
+function undoPreviewEdit(){
+  var p = previewState();
+  if (p.editing || !p.versions || !p.versions.length) return;
+  var prev = p.versions[p.versions.length - 1];
+  p.versions = p.versions.slice(0, -1);
+  p.html = prev.html; p.meta = prev.meta;
+  p.editCount = Math.max(0, (p.editCount || 1) - 1);
+  saveCurrentBriefPreview();
+  renderGhost();
+  toast("Edit undone — back to the previous preview, exactly as it was.");
+}
+var previewEditApplyEl = $("previewEditApply");
+if (previewEditApplyEl)
+  previewEditApplyEl.addEventListener("click", applyPreviewEdit);
+var previewEditUndoEl = $("previewEditUndo");
+if (previewEditUndoEl)
+  previewEditUndoEl.addEventListener("click", undoPreviewEdit);
+var previewEditInputEl = $("previewEditInput");
+if (previewEditInputEl)
+  previewEditInputEl.addEventListener("keydown", function(ev){
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){
+      ev.preventDefault(); applyPreviewEdit();
+    }
+  });
 
 /* ============ Saved briefs: preview saved WITH the brief ============
    When a preview finishes (first design, redesign or retry), the brief
@@ -2727,6 +2859,7 @@ function requestAiPreview(opts){
     if (!data || runId !== previewRunId) return;
     stopPreviewTimer();
     p.retrying = false;
+    p.versions = []; p.editCount = 0; p.editing = false;
     p.status = "ready"; p.html = String(data.html);
     p.meta = data.meta || {}; p.error = "";
     /* Save the brief WITH its preview (prompt, clarity, date, design)
@@ -6489,7 +6622,8 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
      debrief lands; the /api/preview call fires right after (same
      runSeed + image), with the debrief results already visible. */
   state.preview = {status:"loading", html:"", meta:null, error:"",
-                   runNo:runNo || state.runCount || 1, redesigns:0, seed:runSeed};
+                   runNo:runNo || state.runCount || 1, redesigns:0, seed:runSeed,
+                   versions:[], editCount:0, editing:false};
   state.lastImagesSent = attachmentSentList(attachedImagesChoice());
   state.lastImageSent = state.lastImagesSent[0] ||
     (imageChoice ? {role:imageChoice.role, name:imageChoice.name} : null);
