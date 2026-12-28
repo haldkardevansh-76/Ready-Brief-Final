@@ -1,4 +1,3 @@
-
 "use strict";
 /* ============ Data: archetypes, variants, demo prompts ============ */
 var ARCHETYPES = {
@@ -6906,13 +6905,14 @@ window.addEventListener("storage", function(e){
   }
 });
 
-/* One-time "try dark theme" hint: curved arrow pops down under the
+/* "Try dark theme" hint: curved arrow pops down under the
    theme select for 4 seconds, then disappears on its own. Shown
-   once per browser session (sessionStorage), only while the
-   effective theme is light, only after entering the app (the cover
-   would hide it), never in the isolated client approval view, and
-   dismissed early by any theme change. */
+   on every reload, only while the effective theme is light, only
+   after entering the app (the cover would hide it), never in the
+   isolated client approval view, and dismissed early by any
+   theme change. */
 var themeHintTimer = null;
+var themeHintShownThisLoad = false;
 function hideThemeHint(){
   var hint = $("themeHint");
   clearTimeout(themeHintTimer);
@@ -6924,19 +6924,25 @@ function hideThemeHint(){
 }
 function maybeShowThemeHint(){
   var hint = $("themeHint");
-  if (!hint || !hint.hidden) return;
+  if (!hint || themeHintShownThisLoad || !hint.hidden) return;
   if (document.body.classList.contains("client-approval-mode")) return;
-  if (document.body.classList.contains("intro-open")) return;
   if (effectiveTheme(storedTheme()) !== "light") return;
-  try{
-    if (sessionStorage.getItem("briefready-theme-hint-shown")) return;
-    sessionStorage.setItem("briefready-theme-hint-shown", "1");
-  }catch(e){ /* private mode: once per load via the hidden flag */ }
+  if (document.body.classList.contains("intro-open")){
+    /* Cover still up (fresh reload): keep checking so the hint
+       pops on every reload as soon as the app is entered,
+       whichever entry path was taken. */
+    setTimeout(maybeShowThemeHint, 700);
+    return;
+  }
+  themeHintShownThisLoad = true;
   hint.hidden = false;
   clearTimeout(themeHintTimer);
   themeHintTimer = setTimeout(hideThemeHint, 4000);
 }
 window.__BRIEFREADY_THEME_HINT__ = maybeShowThemeHint;
+window.addEventListener("load", function(){
+  setTimeout(maybeShowThemeHint, 800);
+});
 $("themeSel").addEventListener("change", hideThemeHint);
 
 /* ============ Logo/product attach: up to 3, append, labelled ============
