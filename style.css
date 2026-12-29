@@ -2955,3 +2955,25 @@ footer{margin-top:40px;padding:26px 30px 24px;gap:10px 28px;align-items:center}
 .approve-scope-grid{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:28px;align-items:start;width:100%}
 .approve-scope-grid>*{min-width:0!important;width:auto!important}
 @media(max-width:700px){.approve-scope-grid{grid-template-columns:minmax(0,1fr)!important}}
+
+/* v87 fix: verdict x-ray text clipped, only last line visible.
+   Sticky head bg + overflow:hidden + reveal/tilt transform could
+   cover/clip top lines while scrolling. X-ray must always show
+   every line: no sticky cover, no clipping, auto height. */
+.xray{overflow:visible!important;height:auto!important;max-height:none!important;transform:none!important;opacity:1!important}
+.xray-head{position:static!important;background:transparent!important}
+#xrayText{height:auto!important;max-height:none!important;overflow:visible!important;line-height:1.65!important;color:var(--ink)!important;opacity:1!important;padding:6px 0 2px}
+#xrayText .xw{display:inline!important;height:auto!important;max-height:none!important;vertical-align:baseline;line-height:inherit}
+
+/* v87 client approval compact: too much free space top/sidebar.
+   Move content up, tighten gaps/padding. */
+body.client-approval-mode main.wrap{padding-top:8px!important;gap:12px!important}
+#clientApproval{padding-top:6px!important;margin-top:0!important}
+#clientApprovalBody{gap:10px!important}
+.ca-hero-small{padding:4px 0 2px!important}
+.ca-layout{gap:20px!important;align-items:start}
+.ca-summary{top:12px!important;padding-top:0!important}
+.ca-mini{padding:7px 0!important}
+#clientApproval .ca-card{padding:10px 0!important}
+.ca-main .ca-message,.ca-main .ca-brief{margin-top:0!important}
+@media(max-width:820px){.ca-layout{gap:12px!important}}
