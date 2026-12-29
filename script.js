@@ -1447,9 +1447,19 @@ function isAcceptedNoLogoRecord(r){
   return r.key === "logo" || /\blogo\b/i.test(String(r.q || ""));
 }
 function logoAnswerAccepted(){
-  if (qualityAnswerRecords(state.answerRecords || [])
-      .some(isAcceptedNoLogoRecord)) return true;
-  return isNoLogoAnswerValue((state.answers || {}).logo);
+  /* v92: check RAW records, not quality/repeat-filtered ones — an
+     existing session may already hold "No logo yet" on record (even
+     saved repeatedly under v90); that alone hides the question,
+     no rescan needed. */
+  if ((state.answerRecords || []).some(isAcceptedNoLogoRecord)) return true;
+  var dict = state.answers || {};
+  return Object.keys(dict).some(function(k){
+    return (k === "logo" || /logo/i.test(k)) && isNoLogoAnswerValue(dict[k]);
+  });
+}
+function isLogoQuestionItem(it){
+  return !!it && (it.key === "logo" ||
+    /\blogo\b/i.test(String(it.q || "") + " " + String(it.text || "")));
 }
 if (typeof window !== "undefined")
   window.__BRIEFREADY_NO_LOGO_ACCEPTED__ = isAcceptedNoLogoRecord;
@@ -1837,10 +1847,14 @@ function answeredTopics(){
   qualityAnswerRecords(state.answerRecords||[]).forEach(function(r){
     var t=questionTopicKey(r)||String(r.key||""); if(t)set[t]=r;
     set[normQuestion(r.q)]=r;
-  }); return set;
+  });
+  if(logoAnswerAccepted())set.logo=true;
+  return set;
 }
 function itemIsAnsweredOpen(it){
   if(!it)return false;
+  /* v92: accepted no-logo answer closes every logo item at once. */
+  if(isLogoQuestionItem(it)&&logoAnswerAccepted())return true;
   if(it.done&&itemAnswered(it))return true;
   var set=answeredTopics();
   if(set[normQuestion(it.q||"")])return true;
@@ -2057,6 +2071,9 @@ function saveEditedAnswer(i){
    question first; by key only when exactly one item carries that key. */
 function markAnsweredItems(){
   var all = state.items.unclear.concat(state.items.missing);
+  if (logoAnswerAccepted()) all.forEach(function(i){
+    if (isLogoQuestionItem(i)) i.done = true;
+  });
   qualityAnswerRecords(state.answerRecords).forEach(function(r){
     var nq = normQuestion(r.q);
     var topic = questionTopicKey(r) || r.key || "";
@@ -2189,14 +2206,26 @@ function saveAnswer(id){
   var it = findItem(id);
   if (!it) return;
   var trialRec = {key:it.key || "", q:it.q || it.text, answer:val};
-  if ((!isQualityAnswer(val) && !isAcceptedNoLogoRecord(trialRec)) ||
+  var logoAcceptedSave = isLogoQuestionItem(it) &&
+    isNoLogoAnswerValue(val);
+  if (!logoAcceptedSave &&
+      ((!isQualityAnswer(val) && !isAcceptedNoLogoRecord(trialRec)) ||
       qualityAnswerRecords(state.answerRecords.concat([trialRec]))
-        .indexOf(trialRec) === -1){
+        .indexOf(trialRec) === -1)){
     toast(JUNK_ANSWER_MSG);
     if (inp){ inp.focus(); inp.select(); }
     return;
   }
-  recordAnswer(it.key || "", it.q || it.text, val);
+  recordAnswer(logoAcceptedSave ? "logo" : (it.key || ""),
+               it.q || it.text, val);
+  if (logoAcceptedSave){
+    /* v92: close immediately on Save — every logo item done, the
+       question leaves openQuestions() in this same render. */
+    state.items.unclear.concat(state.items.missing).forEach(function(x){
+      if (isLogoQuestionItem(x)) x.done = true;
+    });
+    state.answers.logo = val;
+  }
   if(window.__draftPending)delete window.__draftPending[normQuestion(it.q)];
   markAnsweredItems();
   it.done = true; /* v91: incl. accepted "no logo yet" */
@@ -2216,9 +2245,13 @@ function saveAnswer(id){
   renderCats();
   refreshCorrected();
   renderPreview(true);
-  toast("Answer saved \u2014 clarity now " + state.clarity + "/100. " +
-        "Rescan verdict is enabled below: AI re-reads the original prompt + answers and re-scores.");
-  showNewEntryPopup("answers");
+  if (logoAcceptedSave){
+    toast("Saved \u2713 \u201cNo logo yet\u201d is on record \u2014 logo question closed, no rescan needed for this.");
+  } else {
+    toast("Answer saved \u2014 clarity now " + state.clarity + "/100. " +
+          "Rescan verdict is enabled below: AI re-reads the original prompt + answers and re-scores.");
+    showNewEntryPopup("answers");
+  }
   var next=document.querySelector("[data-answer-for]");
   if(next)next.focus();
   else { var rb=$("rescanBtn"); if(rb&&!rb.disabled)rb.focus(); }
@@ -3360,6 +3393,9 @@ function reopenSavedBrief(entry, opts){
   state.answerRecords = snap.answerRecords || [];
   state.answers = snap.answers || {};
   rebuildAnswersDict();
+  /* v92: existing session — answers already on record (incl.
+     "No logo yet") hide their questions on reopen, no rescan. */
+  if (typeof markAnsweredItems === "function") markAnsweredItems();
   state.verdictId = snap.verdictId ||
     ("legacy-" + (entry.id || "") + "-" + (snap.clarity != null ? snap.clarity : ""));
   state.approved = !!snap.approved;
