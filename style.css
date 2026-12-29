@@ -3150,3 +3150,21 @@ details.cat .cat-chevron{flex:none;width:42px;height:42px;margin-left:14px;borde
 details.cat>summary:hover .cat-chevron{transform:scale(1.1);box-shadow:0 8px 22px rgba(124,58,237,.5)}
 details.cat[open] .cat-chevron{transform:rotate(90deg)}
 details.cat[open]>summary:hover .cat-chevron{transform:rotate(90deg) scale(1.1)}
+
+/* v90: refs horizontal below WhatsApp/voice, preview fallback, chevrons */
+.refs-horizontal{margin-top:14px}
+.refs-horizontal .drop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.refs-horizontal .link-row{display:flex;gap:10px}
+.refs-horizontal .link-row input{flex:1;min-width:0}
+.refs-horizontal .refs{display:flex;flex-wrap:wrap;gap:10px}
+#inlinePreview{position:relative;min-height:340px;background:linear-gradient(135deg,#7c3aed,#ec4899)}
+#inlinePreviewFallback{position:absolute;inset:0;display:grid;place-content:center;gap:8px;text-align:center;color:#fff;padding:24px;z-index:0}
+#inlinePreviewFallback b{font-size:1.6rem}
+#inlinePreviewFrame{position:relative;z-index:1;background:transparent}
+#inlinePreview.has-design #inlinePreviewFallback{display:none}
+@media(max-width:760px){#inlinePreview{min-height:280px}.refs-horizontal .link-row{flex-direction:column}}
+.ca-mini>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.ca-mini>summary::-webkit-details-marker{display:none}
+.ca-chevron{margin-left:auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--grad,linear-gradient(135deg,#7c3aed,#ec4899));color:#fff;font-weight:900;transition:transform .25s}
+.ca-mini[open] .ca-chevron{transform:rotate(90deg)}
+#xrayText .xw.x-rejected{background:#111827;color:#fff;text-decoration:line-through;padding:0 4px;border-radius:6px}

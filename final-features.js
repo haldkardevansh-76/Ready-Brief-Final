@@ -444,9 +444,14 @@
     var arr = (st && st.items && st.items[cat]) || [];
     /* Rejected items ("no online ordering") are not confirmed
        scope — they travel separately as baseline.rejected. */
-    return arr.filter(function (i) { return i && !i.rejected; })
-              .map(function (i) { return String(i.text || "").trim(); })
-              .filter(Boolean);
+    var seen = {};
+    return arr.filter(function (i) {
+        return i && !i.rejected && (cat === "confirmed" || !i.done);
+      }).map(function (i) { return String(i.text || "").trim(); })
+        .filter(function (t) {
+          var k = t.toLowerCase().replace(/\s+/g, " ");
+          if (!t || seen[k]) return false; seen[k] = 1; return true;
+        });
   }
   function rejectedTexts() {
     var st = (typeof state !== "undefined") ? state : null;
@@ -458,6 +463,7 @@
       });
     });
     (st.rejected || []).forEach(function (r) {
+      if (typeof r === "string" && /ordering/i.test(r)) r = "online ordering";
       var t = String(typeof r === "string" ? r : (r && r.text) || "").trim();
       if (t && out.indexOf(t) === -1) out.push(t);
     });
@@ -1200,7 +1206,7 @@
     var icon = { confirmed: "✓", unclear: "?", missing: "!", rejected: "✕" }[kind] || "•";
     return "<details class=\"ca-mini ca-" + kind + "\">" +
       "<summary><span class=\"ca-chip\" aria-hidden=\"true\">" + icon + "</span>" +
-      escHtml(title) + "<span class=\"ca-count\">" + arr.length + "</span></summary>" +
+      escHtml(title) + "<span class=\"ca-count\">" + arr.length + "</span><span class=\"ca-chevron\" aria-hidden=\"true\">\u25b8</span></summary>" +
       "<ul>" + arr.map(function (t) {
         return "<li>" + escHtml(humanText(t)) + "</li>";
       }).join("") + "</ul></details>";
@@ -1243,6 +1249,12 @@
     var questions = (typeof root.__BRIEFREADY_DEDUPE_QUESTIONS__ === "function")
       ? root.__BRIEFREADY_DEDUPE_QUESTIONS__(sortedQ)
       : sortedQ;
+    ["confirmed","unclear","missing","rejected"].forEach(function(k){
+      var seen={}; payload[k]=(payload[k]||[]).filter(function(t){
+        var key=String(t).toLowerCase().replace(/\s+/g," ").trim();
+        if(/ordering/.test(key)&&k==="rejected")key="online ordering";
+        if(!key||seen[key])return false; seen[key]=1; return true;});
+    });
     body.innerHTML =
       "<div class=\"ca-hero ca-hero-small\">" +
         "<h3>Confirm this brief" +
@@ -1602,7 +1614,7 @@
          the saved brief keeps its verdict. If this return link
          belongs to a saved run, reopen that verdict first so the
          approval lands on it (answers + approved state restored). */
-      if (!matches && payload.brief &&
+      if (!matches && !(st && st.analyzed) && payload.brief &&
           typeof root.__BRIEFREADY_REOPEN_SAVED_BY_PROMPT__ === "function") {
         var reopened = safe(function () {
           return root.__BRIEFREADY_REOPEN_SAVED_BY_PROMPT__(payload.brief);
@@ -1626,12 +1638,11 @@
         var pool = st.items.unclear.concat(st.items.missing);
         answers.forEach(function (a) {
           var targets = pool.filter(function (i) {
-            return normQ(i.q) === normQ(a.q);
+            return normQ(i.q) === normQ(a.q) ||
+              (a.key && i.key === a.key) ||
+              (typeof questionsAreDuplicates === "function" &&
+               questionsAreDuplicates(i, a));
           });
-          if (!targets.length && a.key) {
-            var byKey = pool.filter(function (i) { return i.key === a.key; });
-            if (byKey.length === 1) targets = byKey;
-          }
           targets.forEach(function (i) {
             i.done = true;
             if (i.key && st.answers) st.answers[i.key] = a.answer;
@@ -1703,10 +1714,9 @@
         verdictId: (st && st.verdictId) || payload.verdictId || "",
         clarity: clarityAtImport !== null ? clarityAtImport
                  : (typeof payload.clarity === "number" ? payload.clarity : null),
-        confirmed: (payload.confirmed && payload.confirmed.length)
-          ? payload.confirmed : itemTexts("confirmed"),
-        unclear: payload.unclear || itemTexts("unclear"),
-        missing: payload.missing || itemTexts("missing"),
+        confirmed: itemTexts("confirmed").length ? itemTexts("confirmed") : (payload.confirmed || []),
+        unclear: itemTexts("unclear"),
+        missing: itemTexts("missing"),
         rejected: (payload.rejected && payload.rejected.length)
           ? payload.rejected : rejectedTexts(),
         questions: payload.questions || [],

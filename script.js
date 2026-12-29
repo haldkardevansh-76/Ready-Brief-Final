@@ -1347,10 +1347,13 @@ function renderXray(){
   (flags0.typos || []).forEach(function(t){ typoMap[t.word] = t.correction; });
   var vagueSet = new Set((flags0.vague || []).map(function(w){ return String(w).toLowerCase(); }));
   var abusiveSet = new Set((flags0.abusive || []).map(function(w){ return String(w).toLowerCase(); }));
+  var rejectedWords = new Set();
+  (state.rejected||[]).forEach(function(r){String(r).toLowerCase().split(/[^a-z0-9]+/).forEach(function(w){if(w.length>=3)rejectedWords.add(w);});});
+  ["nahi","nahin","not","never","without","bina","mat"].forEach(function(w){rejectedWords.add(w);});
   var confirmedWords = new Set();
   confirmedItems().forEach(function(it){
     String(it.quote || "").toLowerCase().replace(/[“”"']/g, " ").split(/[^a-zà-ÿ0-9]+/)
-      .forEach(function(w){ if (w.length >= 3 && !STOP.has(w)) confirmedWords.add(w); });
+      .forEach(function(w){ if (w.length >= 3 && !STOP.has(w) && !rejectedWords.has(w) && ["kuch","baaki","sab","bhai","bas","jaldi","modern","premium"].indexOf(w)===-1) confirmedWords.add(w); });
   });
   var flags = [], html = "", last = 0, m;
   var re = /[A-Za-z][A-Za-z'-]*|\d[\d,]*%?/g;
@@ -1367,6 +1370,9 @@ function renderXray(){
     } else if (vagueSet.has(word)){
       cls = "x-vague";
       why = "<b>“" + esc(raw) + "” — vague (AI-flagged).</b> It can mean anything, so it becomes a question: ask for a reference that shows what they mean.";
+    } else if (rejectedWords.has(word)){
+      cls = "x-rejected";
+      why = "<b>“" + esc(raw) + "” — not included.</b> Client said no to this; it stays out of the build.";
     } else if (confirmedWords.has(word)){
       cls = "x-confirmed";
       why = "<b>“" + esc(raw) + "” — confirmed.</b> It sits inside an exact quote the AI evidence-checked, so it is safe to build on.";
@@ -1669,7 +1675,7 @@ function freshClarity(){
 }
 function exportUnlocked(){
   var score = freshClarity();
-  return state.approved || (score !== null && score >= BUILD_GATE);
+  return score !== null && score >= BUILD_GATE && clarityCapForOpen() >= BUILD_GATE;
 }
 /* v75: ONE gate state everywhere (clean prompt, export bar, handoff).
    >=70 without approval is UNLOCKED, never "DRAFT — no build". */
@@ -1768,11 +1774,55 @@ function dedupeQuestionItems(items){
   return out;
 }
 window.__BRIEFREADY_DEDUPE_QUESTIONS__ = dedupeQuestionItems;
+/* v90 dedupe verdict lists + answered leaves open counts */
+function itemTopic(it){ return questionTopicKey(it) || String((it&&it.key)||"").replace(/^(vague|abusive|typo)-/,""); }
+function dedupeVerdictLists(confirmed,unclear,missing){
+  function dedupe(list){
+    var out=[];
+    (list||[]).forEach(function(it){
+      if(!it||!String(it.text||"").trim())return;
+      var dup=out.filter(function(o){return questionsAreDuplicates(o,it)||
+        (itemTopic(o)&&itemTopic(o)===itemTopic(it)&&/^(date|budget|logo|title|purpose|pages|audience|content|reference|site-type|style)$/.test(itemTopic(it)));})[0];
+      if(dup){ if(it.priority==="must")dup.priority="must"; if(!dup.q&&it.q)dup.q=it.q; return; }
+      out.push(it);
+    }); return out;
+  }
+  unclear=dedupe(unclear); missing=dedupe(missing);
+  /* same topic in unclear+missing: keep must/missing one only */
+  missing=missing.filter(function(m){ return !unclear.some(function(u){
+    return itemTopic(m)&&itemTopic(m)===itemTopic(u)&&/^(date|budget|logo|title|purpose|pages)$/.test(itemTopic(m));});});
+  var seenC={}; confirmed=(confirmed||[]).filter(function(it){
+    var k=String(it.text||"").toLowerCase().replace(/\s+/g," ").trim();
+    if(!k||seenC[k])return false; seenC[k]=1;
+    /* vague style word is not confirmed scope while vague item open */
+    if(/^style mentioned:/i.test(it.text)&&unclear.some(function(u){return /^vague-/.test(u.key||"")&&String(it.text).toLowerCase().indexOf(String(u.key).slice(6))!==-1;}))return false;
+    return true;});
+  return {confirmed:confirmed,unclear:unclear,missing:missing};
+}
+function answeredTopics(){
+  var set={};
+  qualityAnswerRecords(state.answerRecords||[]).forEach(function(r){
+    var t=questionTopicKey(r)||String(r.key||""); if(t)set[t]=r;
+    set[normQuestion(r.q)]=r;
+  }); return set;
+}
+function itemIsAnsweredOpen(it){
+  if(!it)return false;
+  if(it.done&&itemAnswered(it))return true;
+  var set=answeredTopics();
+  if(set[normQuestion(it.q||"")])return !(it.key==="logo"&&isMissingLogoValue(set[normQuestion(it.q||"")].answer));
+  var t=itemTopic(it);
+  if(t&&set[t]&&/^(date|budget|logo|title|purpose|pages|audience|content|reference|site-type|style)$/.test(t))
+    return !(t==="logo"&&isMissingLogoValue(set[t].answer));
+  return false;
+}
+function openItems(cat){ return (state.items[cat]||[]).filter(function(i){return !itemIsAnsweredOpen(i);}); }
+function openCount(cat){ return openItems(cat).length; }
+window.__BRIEFREADY_OPEN_COUNT__=openCount;
 function openQuestions(){
   var sorted = state.items.unclear.concat(state.items.missing)
     .filter(function(i){
-      return (!i.done || (i.key === "logo" && !essentialValue("logo"))) &&
-        !i.noAsk && i.q;
+      return !itemIsAnsweredOpen(i) && !i.noAsk && i.q;
     })
     .sort(function(a, b){
       return (a.priority === "must" ? 0 : 1) - (b.priority === "must" ? 0 : 1);
@@ -1976,11 +2026,13 @@ function markAnsweredItems(){
   var all = state.items.unclear.concat(state.items.missing);
   qualityAnswerRecords(state.answerRecords).forEach(function(r){
     var nq = normQuestion(r.q);
-    var targets = all.filter(function(i){ return normQuestion(i.q) === nq; });
-    if (!targets.length && r.key){
-      var byKey = all.filter(function(i){ return i.key === r.key; });
-      if (byKey.length === 1) targets = byKey;
-    }
+    var topic = questionTopicKey(r) || r.key || "";
+    var targets = all.filter(function(i){
+      return normQuestion(i.q) === nq ||
+        (topic && itemTopic(i) === topic &&
+         /^(date|budget|logo|title|purpose|pages|audience|content|reference|site-type|style)$/.test(topic)) ||
+        questionsAreDuplicates(i, r);
+    });
     targets.forEach(function(i){
       /* "No logo yet" keeps the logo question open (to-confirm). */
       if (!(i.key === "logo" && isMissingLogoValue(r.answer)))
@@ -2033,6 +2085,15 @@ function rescanVerdict(){
   });
 }
 function renderQuestions(){
+  /* preserve typed-but-unsaved answers across rerenders (save loop) */
+  try{
+    window.__draftPending = window.__draftPending || {};
+    Array.prototype.forEach.call(document.querySelectorAll("[data-answer-for]"),function(inp){
+      var it=findItem(Number(inp.dataset.answerFor));
+      if(it&&inp.value.trim())window.__draftPending[normQuestion(it.q)]=inp.value;
+    });
+    if(typeof draftPending!=="undefined")Object.assign(draftPending,window.__draftPending);
+  }catch(e){}
   var qs = openQuestions();
   var cq = $("copyQuestions");
   if (cq) cq.disabled = !qs.length;
@@ -2065,6 +2126,11 @@ function renderQuestions(){
       if (v && inp && !inp.value) inp.value = v;
     });
   }
+  if(window.__draftPending){ qs.forEach(function(it){
+    var inp=document.querySelector('[data-answer-for="'+it.id+'"]');
+    var v=window.__draftPending[normQuestion(it.q)];
+    if(inp&&v&&!inp.value)inp.value=v;
+  });}
   Array.prototype.forEach.call(document.querySelectorAll("[data-save-answer]"), function(btn){
     btn.addEventListener("click", function(){ saveAnswer(Number(btn.dataset.saveAnswer)); });
   });
@@ -2099,6 +2165,8 @@ function saveAnswer(id){
     return;
   }
   recordAnswer(it.key || "", it.q || it.text, val);
+  if(window.__draftPending)delete window.__draftPending[normQuestion(it.q)];
+  markAnsweredItems();
   it.done = !(it.key === "logo" && isMissingLogoValue(val));
   state.approved = false;
   /* A type/style answer that names an option becomes the manual selection. */
@@ -2119,6 +2187,9 @@ function saveAnswer(id){
   toast("Answer saved \u2014 clarity now " + state.clarity + "/100. " +
         "Rescan verdict is enabled below: AI re-reads the original prompt + answers and re-scores.");
   showNewEntryPopup("answers");
+  var next=document.querySelector("[data-answer-for]");
+  if(next)next.focus();
+  else { var rb=$("rescanBtn"); if(rb&&!rb.disabled)rb.focus(); }
 }
 function questionsMessage(){
   var qs = openQuestions();
@@ -2699,8 +2770,8 @@ function syncInlineOutput(){
       : "No output yet.";
     return;
   }
-  var c=confirmedCount(), u=state.items.unclear.length, m=state.items.missing.length;
-  var verdict = state.approved ? "Approved \u2713 ready to build"
+  var c=confirmedCount(), u=openCount("unclear"), m=openCount("missing");
+  var verdict = (state.approved && score>=70 && clarityCapForOpen()>=70) ? "Approved \u2713 ready to build"
     : score>=70 ? "Clear enough \u2014 get client approval"
     : score>=50 ? "Almost \u2014 keep asking" : "Don\u2019t start yet";
   box.innerHTML='<p class="io-score"><b>'+score+'</b><span>/100 clarity</span></p>'
@@ -2710,13 +2781,20 @@ function syncInlineOutput(){
     +'<span class="io-m">\u2715 '+m+' missing</span></p>'
     +'<p class="io-gate">'+(score>=70?"Gate 70 passed.":"Gate 70 not passed \u2014 ask the client first.")+'</p>';
   if(vl) vl.hidden=false; if(al) al.hidden=false;
-  var ready=p.status==="ready" && !!p.html;
+  var ready=p.status==="ready" && !!p.html && (!p.verdictId || !state.verdictId || p.verdictId===state.verdictId);
   if(pv && fr){
     if(ready){
-      var sig=String(p.html).length+"|"+(p.runNo||0)+"|"+(p.editCount||0);
+      var h=0,hs=String(p.html); for(var hi=0;hi<hs.length;hi++)h=((h<<5)-h+hs.charCodeAt(hi))|0;
+      var sig=h+"|"+hs.length+"|"+(p.runNo||0)+"|"+(p.editCount||0)+"|"+(state.verdictId||"");
       if(fr.dataset.inlineSig!==sig){ fr.dataset.inlineSig=sig;
+        pv.classList.remove("has-design");
+        fr.onload=function(){ try{
+          var t=(fr.contentDocument&&fr.contentDocument.body&&fr.contentDocument.body.innerText||"").trim();
+          if(t.length>20)pv.classList.add("has-design");
+          else { fr.srcdoc=fallbackPreviewHtml(); pv.classList.add("has-design"); }
+        }catch(e){ pv.classList.add("has-design"); } };
         try{ fr.srcdoc=previewFrameSrc(p.html); }catch(e){
-          try{ fr.srcdoc=fallbackPreviewHtml(); }catch(e2){} } }
+          try{ fr.srcdoc=fallbackPreviewHtml(); pv.classList.add("has-design"); }catch(e2){} } }
       pv.hidden=false;
       if(st && !sanitizePreviewHtml(p.html))
         st.textContent="Preview couldn’t render inline — the frame above explains; use See preview or Redesign.";
@@ -3292,7 +3370,7 @@ function reopenSavedBrief(entry, opts){
     ? {status:"ready", html:savedHtml, meta:null, error:"",
        runNo:entry.runNo || state.layoutRun || 1,
        redesigns:entry.redesigns || 0, seed:"", versions:[],
-       editCount:0, editing:false, savedToBriefs:true}
+       editCount:0, editing:false, savedToBriefs:true, verdictId:state.verdictId}
     : {status:"empty", html:"", meta:null, error:"", runNo:0,
        redesigns:0, seed:"", versions:[], editCount:0, editing:false};
   /* Popup stays closed on reopen — See preview in Saved briefs (or
@@ -3959,7 +4037,7 @@ function requestAiPreview(opts){
   var runId = ++previewRunId;
   if (previewAbort){ try{ previewAbort.abort(); }catch(e){} previewAbort = null; }
   var seed = opts.seed || makeRunSeed();
-  p.status = "loading"; p.error = ""; p.seed = seed; p.retrying = false;
+  p.status = "loading"; p.error = ""; p.seed = seed; p.retrying = false; p.verdictId = state.verdictId;
   p.blocked = false;
   p.attempt = 1;
   p.startedAt = Date.now();
@@ -7977,7 +8055,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
      debrief lands; the /api/preview call fires right after (same
      runSeed + image), with the debrief results already visible. */
   state.preview = {status:"loading", html:"", meta:null, error:"",
-                   runNo:runNo || state.runCount || 1, redesigns:0, seed:runSeed,
+                   runNo:runNo || state.runCount || 1, redesigns:0, seed:runSeed, verdictId:state.verdictId,
                    versions:[], editCount:0, editing:false};
   state.lastImagesSent = attachmentSentList(attachedImagesChoice());
   state.lastImageSent = state.lastImagesSent[0] ||
@@ -8309,6 +8387,10 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     {confirmed:confirmed, unclear:unclear, missing:missing}, text);
   confirmed = splitFix.confirmed; unclear = splitFix.unclear;
   missing = splitFix.missing;
+  var dd=dedupeVerdictLists(confirmed,unclear,missing);
+  confirmed=dd.confirmed; unclear=dd.unclear; missing=dd.missing;
+  state.rejected=[...new Set((state.rejected||[]).map(function(r){
+    return /ordering/.test(r)?"online ordering":r;}))];
   state.items = {confirmed:confirmed, unclear:unclear, missing:missing};
   $("detectNote").textContent = "";
   if (isRescan){
