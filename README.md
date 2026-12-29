@@ -1,4 +1,4 @@
-# Ready-for-Brief-New — BriefReady (new repo)
+# BriefReady — Ready-Brief-Final
 
 Team ROCKET · CodeWarriors 2026. Paste a client's messy request; BriefReady
 separates Confirmed / Unclear / Missing, shows valid-prompt criteria, focus
@@ -35,6 +35,41 @@ preview. Saved briefs are kept on the visitor's device only
 (localStorage `briefready-saved-briefs-v1`, last 10, oldest dropped
 first if storage fills); older entries without a saved preview say
 "no preview saved — debrief again" instead of showing a blank box.
+
+## Clone and run
+
+```bash
+git clone https://github.com/haldkardevansh-76/Ready-Brief-Final.git
+cd Ready-Brief-Final
+```
+
+- **Just look at the UI:** open `index.html` in a browser (or
+  `python3 -m http.server 8000` and visit `http://localhost:8000`).
+  The interface, samples, WhatsApp clean, approval links and saved
+  briefs work; AI debrief/preview/scope need the backend below.
+- **Full app (AI on):** deploy to Vercel (the `api/` folder becomes
+  serverless functions automatically — no build step), then set the
+  environment variable **`ADAPTION_API_KEY`** in the Vercel project
+  settings and redeploy. The key lives only in Vercel env, never in
+  this repo or the frontend. Locally, `vercel dev` with the same env
+  var runs frontend + `api/` together.
+- Live site: https://ready-brief-final.vercel.app
+
+## Roadmap
+
+Next, in order:
+
+1. WhatsApp sender picker and verified voice intake, for freelancers who receive briefs as chats and voice notes. Let the user choose which sender is the client instead of heuristic filtering, and verify .txt import, recording and voice-file transcription across Chrome, Edge and mobile browsers. This needs browser testing with real microphones and sample chats, no new backend.
+
+2. Accounts and shared workspaces, for small agencies handling many clients. Today saved briefs live on one device and approval links are checksum-based; next is login, team workspaces, brief history across devices and identity-verified client sign-off. This needs a database, authentication and moving approval state server-side.
+
+3. Quote and timeline estimation from the confirmed brief, for freelancers who lose money on under-scoped work. Use confirmed pages, features and integrations to suggest a price range and delivery timeline, always marked as an estimate with assumptions listed. This needs pricing rules, calibration with real project data and careful UI so estimates are never presented as facts.
+
+4. Direct handoff integrations, for developers already using AI builders and project tools. Export the corrected prompt and blueprint to tools like v0, Lovable, Bolt, Notion, Trello and GitHub Issues in one click. This needs API integrations and format mapping from our existing brief.json.
+
+5. Client-facing question links with reminders, for clients who ignore long question lists. Send one question at a time on WhatsApp with progress, then auto-rescan when answers arrive. This needs the accounts backend from step 2 plus WhatsApp Business API access and message templates.
+
+Each step keeps the core rule unchanged: confirmed facts need evidence from the client's own words, and anything unresolved stays marked to be confirmed.
 
 ## Structure
 - `index.html`, `style.css`, `script.js` — frontend (premium editorial design,
@@ -214,11 +249,11 @@ scope-creep guard now sits directly after the approval-link box.
 - Copy link button enables as soon as an approval link exists (gate sync + immediate enable on create).
 - Focus points: Hinglish hero-image phrases ("sabse main interest…", "central picture", "background image") detected deterministically server + client with exact evidence quote.
 
-## v71 — best-available preview (not pushed yet)
+## v71 — best-available preview
 - SVG art is scored, not hard-gated: bold art wins the model race immediately; weak art is held 12s for a bolder model, then returned as best-available (`meta.svgWeakFallback`). Weak art alone never fails the preview; 502 only when no model returns a valid preview.
 - Copy link is never hard-disabled (live v70 stayed greyed, likely stale cached JS): clickable always, click validates with exact error, `.is-ready`/aria-disabled show state. All asset cache versions bumped to v71.
 
-## v72 — voice-note fix + reload clears entries (not pushed yet)
+## v72 — voice-note fix + reload clears entries
 - **Voice note works on its own**: picking a voice-note file (or stopping
   a recording) shows the voice chip + player immediately, enables
   **Transcribe voice** at once and starts Whisper automatically — the
@@ -277,10 +312,10 @@ scope-creep guard now sits directly after the approval-link box.
   Hindi/Hinglish/Devanagari and short legit messages pass) and humanize raw
   keys in human-facing output (`primaryGoal` -> "purpose / main action").
 
-## v73 — critic fixes + theme/voice/prompt rules (not pushed yet)
+## v73 — critic fixes + theme/voice/prompt rules
 Build `20261226-criticfix-v73`. Scope guard field fix + explicit-feature guard + labelled fallback (never greenlights new/rejected); preview completeness checklist/repair, all named colours; baseline extraction backfill; gibberish gate + human labels. White/light default, 4s curved-arrow "try dark theme" hint. Reload clears prompt/entries (form-restore/bfcache), only Saved briefs/previews + approval baseline + theme survive; saved verdict snapshot reopenable. Approval link isolated client view. Record = real audio, transcript hidden (Show transcript to reveal), Speak/typed text visible, prompt box cleared after debrief. Handoff locked below clarity 70. Voice player now carries prominent ⇄ Change voice + ✕ Remove voice buttons beside the player itself (always visible/enabled while a voice exists); Change clears file/player/transcript and reopens the picker (same file re-uploads), Remove clears all three. Build suffix `20261226-criticfix-v73-voiceplayer`.
 
-## v74 — compact first screen (not pushed yet)
+## v74 — compact first screen
 Build `20261226-compact-v74`. After Start, all inputs (brief, client name,
 logo/product attach, WhatsApp/voice controls, samples, reference screenshots
 and links) are compacted into the first viewport on desktop and phone; only
@@ -289,7 +324,7 @@ internally. One ticker strip, smaller hero/nav/buttons/player, one-line voice
 help/status/error copy (no duplicated status across hint/AI/signal), and the
 AI/signal info strip sits after the inputs. All v73 features unchanged.
 
-## v75 — approval scoping, invented-content guard, flow rail (not pushed yet)
+## v75 — approval scoping, invented-content guard, flow rail
 Build `20261227-flow-v75`. Fixes from the live v74 check:
 - **Approval/baseline scoped to the current brief**: the stored
   sign-off record and scope baseline carry the brief text +
@@ -336,7 +371,7 @@ Build `20261227-flow-v75`. Fixes from the live v74 check:
   saving) kept short. Compact first screen, white/light default,
   record-hidden, reload-empty and all v74 features preserved.
 
-## v76 — fresh-debrief scoping, colours/gate proof, two clears (not pushed yet)
+## v76 — fresh-debrief scoping, colours/gate proof, two clears
 Build `20261227-clear-v76`. Fixes from the live v75 check + DEVU's clear rules:
 - **Fresh debrief scopes approval/baseline immediately**: text in the
   box that differs from the debriefed brief is the current brief for
@@ -376,7 +411,7 @@ Build `20261227-clear-v76`. Fixes from the live v75 check + DEVU's clear rules:
   (partial restore would resurrect an inconsistent half-session).
   Only the Saved briefs library and theme stay, stated in the toast.
 
-## v77 — final-round cards filled (not pushed yet)
+## v77 — final-round cards filled
 Build `20261227-cards-v77`. Includes all v76. The three final-round
 feature cards no longer look empty: each middle column now carries a
 concise 3-step mini-flow (numbered pills with arrows) plus three
@@ -389,7 +424,7 @@ Contradiction · Clarity re-opens · Ask first). No new claims, text
 stays short, mobile wraps without horizontal scroll.
 
 
-## v78 — second moving ticker restored (not pushed yet)
+## v78 — second moving ticker restored
 Build `20261227-ticker-v78`. Includes all v77. The second moving
 ticker strip under the gradient strip (removed while compacting
 the first screen in v74) is back: transparent, ink text, pink
@@ -400,7 +435,7 @@ strips are slim and hero/flow spacing gives back their height, so
 all inputs still fit the first screen on desktop and phone; only
 many attachments push the page down. Reduced-motion stops both.
 
-## v79 — judge fixes: invented preview copy, stale status, dedupe (not pushed yet)
+## v79 — judge fixes: invented preview copy, stale status, dedupe
 Build `20261227-forceclear-v82`. Preview first, no push. Fixes exactly the
 live-v78 judge list; v78 ticker/flow/compact/white-default/record-hidden/
 clear behaviour/scope/approval preserved.
@@ -440,7 +475,7 @@ clear behaviour/scope/approval preserved.
   clear nothing, with the reason in its title.
 
 
-## v80 — final judge fixes (preview first, not pushed)
+## v80 — final judge fixes
 Build `20261227-forceclear-v82`. Expanded preview popup meta is architecture
 only (model/cost/credits stripped from API meta and scrubbed client-side).
 A different brief's approval/baseline is hidden entirely — no approver,
@@ -449,7 +484,7 @@ shows deadline/budget (filtered from checklist, stripped from model input
 and from generated HTML). Cream named = warm cream hero ground. Cover
 first on first load; only a reload landing on a section hash skips it.
 
-## v82 — force-clear approval, exact round-trip (preview first, not pushed)
+## v82 — force-clear approval, exact round-trip
 Build `20261227-forceclear-v82`. Every fresh debrief START unconditionally
 archives any prior approval record/baseline to history (keyed by verdictId)
 and removes the live approval/baseline/scope state — no text/clarity matching
@@ -460,3 +495,20 @@ recompute/sanitize mutation) and restores only that verdict's approval.
 Preview cream is the exact pale tint #fff8e7 (any saturated yellow converted),
 footer ground returns to cream with dark text. Preview popup thumbnail loads
 eagerly and is the single ready notice — no duplicate toast.
+
+## v83 — teammate judge fixes (preview first)
+Build `20261229-teammate-v83`. Includes Bhaskar's merge making the
+"try dark theme" hint appear on every load. Fixes: README cleaned
+(no stale status notes, clone/run steps + roadmap above);
+evidence guard — Confirmed needs an exact quote from the client's
+own words (original brief + answers only; on Rescan, BriefReady's
+own questions can no longer be quoted into a Confirmed item like an
+invented "WhatsApp button"); deferred items ("payments later",
+"baad mein", "phase 2") go to Unclear with an in-scope/when
+question, never Confirmed; refresh restores the last verdict and
+Saved briefs save at verdict time (prompt box still opens empty;
+Clear everything removes the restore marker); WhatsApp clean filters
+the other sender's short lines (main sender = most text, their long
+messages stay); a `#scan` link opens the app directly with no intro;
+clarity 100 only when nothing is open (open must-ask caps 94, any
+open unclear/missing caps 97). Design/placement unchanged.

@@ -767,6 +767,7 @@
       .replace(/\r\n?/g, "\n");
     var lines = text.split("\n");
     var messages = [];
+    var senders = [];
     var sawTimestamp = false;
     lines.forEach(function (line) {
       var head = line.match(WA_HEAD);
@@ -777,16 +778,18 @@
         /* Sender split: "Name: message". System lines are checked
            first because some contain a colon too. */
         var colon = rest.indexOf(": ");
-        var body = rest;
+        var body = rest, senderName = "";
         if (colon > 0 && colon <= 42) {
           var sender = rest.slice(0, colon);
-          if (!/[.!?]$/.test(sender) && sender.split(" ").length <= 5)
+          if (!/[.!?]$/.test(sender) && sender.split(" ").length <= 5) {
             body = rest.slice(colon + 2).trim();
+            senderName = sender.trim();
+          }
         }
         if (!body || waIsMedia(body) || waIsSystem(body) ||
             waIsSystem(rest)) return;
         body = body.replace(/\s*<this message was edited>\s*$/i, "").trim();
-        if (body) messages.push(body);
+        if (body) { messages.push(body); senders.push(senderName); }
         return;
       }
       var trimmed = line.trim();
@@ -797,7 +800,7 @@
         /* Continuation of the previous message. */
         if (messages.length)
           messages[messages.length - 1] += "\n" + trimmed;
-        else messages.push(trimmed);
+        else { messages.push(trimmed); senders.push(""); }
       } else {
         /* No timestamps seen yet: keep the line as-is unless it is
            an unambiguous system/media line. If a timestamp appears
@@ -805,8 +808,32 @@
            which is safer than deleting real brief words. */
         if (waIsStrongSystem(trimmed)) return;
         messages.push(line.replace(/\s+$/, ""));
+        senders.push("");
       }
     });
+    /* v83: filter the OTHER sender's short lines. In a client chat
+       the brief comes from the sender with the most text; the other
+       side's short replies ("ok", "haan bhej do", "price?") are
+       noise in the brief. Their long messages stay (could be real
+       requirements), and single-sender chats are untouched. */
+    var totals = {}, named = 0;
+    messages.forEach(function (m, i) {
+      var who = senders[i] || "";
+      if (!who) return;
+      if (!totals[who]) { totals[who] = 0; named++; }
+      totals[who] += m.length;
+    });
+    if (named >= 2) {
+      var mainSender = Object.keys(totals).sort(function (a, b) {
+        return totals[b] - totals[a];
+      })[0];
+      messages = messages.filter(function (m, i) {
+        var who = senders[i] || "";
+        if (!who || who === mainSender) return true;
+        var words = m.trim().split(/\s+/).length;
+        return !(m.trim().length < 50 && words <= 8);
+      });
+    }
     return messages.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
   function looksLikeWhatsApp(text) {

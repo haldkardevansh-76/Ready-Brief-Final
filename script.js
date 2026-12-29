@@ -1379,6 +1379,22 @@ function itemHasJunkAnswer(it){
   var rec = itemAnswerRecord(it);
   return !!rec && !itemAnswered(it);
 }
+/* v83: clarity 100 ONLY when everything is complete — no open
+   must-ask, unclear or missing item. Open must-ask caps at 94,
+   any other open unclear/missing caps at 97 (100 with questions
+   open was inflated and judges caught it). */
+function clarityCapForOpen(){
+  var openMust = false, openAny = false;
+  ["unclear","missing"].forEach(function(cat){
+    (state.items[cat] || []).forEach(function(i){
+      if (i.done && (itemAnswered(i) || !i.q)) return;
+      if (i.noAsk) return;
+      openAny = true;
+      if (i.priority === "must") openMust = true;
+    });
+  });
+  return openMust ? 94 : openAny ? 97 : 100;
+}
 function computeClarity(ignoreTicks){
   var all = state.items.confirmed.concat(state.items.unclear, state.items.missing);
   if (!state.analyzed || !all.length) return null;
@@ -1414,7 +1430,7 @@ function computeClarity(ignoreTicks){
       !qualityAnswerCount() &&
       computeClarity(true) < BUILD_GATE)
     score = BUILD_GATE - 1;
-  return score;
+  return Math.min(score, clarityCapForOpen());
 }
 function freshClarity(){
   /* v76: clarity is derived from the verdict on screen, never a
@@ -3001,6 +3017,76 @@ window.__BRIEFREADY_REOPEN_SAVED_BY_PROMPT__ = function(prompt){
   })[0];
   return entry ? reopenSavedBrief(entry, {quiet:true}) : false;
 };
+/* v83: Saved briefs save at VERDICT time (not only when a preview
+   finishes), and a last-verdict marker lets a refresh restore the
+   verdict. Prompt box stays empty on open/reload (owner rule) —
+   only the verdict comes back. Clear everything removes the
+   marker, so a cleared session never resurrects. */
+var LAST_VERDICT_KEY = "briefready-last-verdict-v1";
+function saveVerdictToSavedBriefs(){
+  if (!state.analyzed) return false;
+  var prompt = String(state.originalBriefText || state.briefText || "").trim();
+  if (!prompt) return false;
+  var entries = loadSavedBriefs(), existing = -1;
+  entries.forEach(function(e, i){
+    if (existing < 0 && e.prompt === prompt) existing = i;
+  });
+  var prev = existing >= 0 ? entries[existing] : null;
+  var entry = {
+    id: prev ? prev.id
+      : "saved-" + Date.now().toString(36) + "-" +
+        Math.random().toString(36).slice(2, 8),
+    clientName: (state.clientName ||
+                 (($("clientName") || {}).value || "")).trim() ||
+                (prev ? prev.clientName || "" : ""),
+    prompt: prompt,
+    snippet: savedBriefSnippet(prompt),
+    clarity: (state.clarity != null && isFinite(Number(state.clarity)))
+      ? Math.round(Number(state.clarity)) : (prev ? prev.clarity : null),
+    date: new Date().toISOString(),
+    previewHtml: prev ? prev.previewHtml || "" : "",
+    runNo: state.layoutRun || state.runCount ||
+           (prev ? prev.runNo : null),
+    redesigns: prev ? prev.redesigns || 0 : 0,
+    sessionId: savedBriefsSessionId,
+    history: prev ? prev.history || [] : [],
+    snapshot: verdictSnapshot(),
+    approved: !!state.approved
+  };
+  if (existing >= 0) entries.splice(existing, 1);
+  entries.unshift(entry);
+  var saved = persistSavedBriefs(entries.slice(0, SAVED_BRIEFS_MAX));
+  try{
+    localStorage.setItem(LAST_VERDICT_KEY, JSON.stringify({
+      id: entry.id, prompt: prompt,
+      verdictId: state.verdictId || "", at: entry.date}));
+  }catch(e){}
+  renderSavedBriefs(saved || loadSavedBriefs());
+  return !!saved;
+}
+function restoreLastVerdictOnLoad(){
+  try{
+    if (document.body.classList.contains("client-approval-mode"))
+      return false;
+    if (typeof incomingBriefLoad === "function" && incomingBriefLoad())
+      return false;
+    if (window.__BRIEFREADY_BRIEF_TOUCHED__) return false;
+    if (state.analyzed) return false;
+    var raw = localStorage.getItem(LAST_VERDICT_KEY);
+    if (!raw) return false;
+    var marker = JSON.parse(raw);
+    if (!marker || !marker.prompt) return false;
+    var entry = loadSavedBriefs().filter(function(e){
+      return e.snapshot && e.prompt === marker.prompt &&
+        (!marker.verdictId || !e.snapshot.verdictId ||
+         e.snapshot.verdictId === marker.verdictId);
+    })[0];
+    if (!entry) return false;
+    var ok = reopenSavedBrief(entry, {quiet:true});
+    if (ok && $("brief")) $("brief").value = "";
+    return ok;
+  }catch(e){ return false; }
+}
 function saveCurrentBriefPreview(){
   var p = previewState();
   if (p.status !== "ready" || !p.html) return false;
@@ -3936,7 +4022,8 @@ function findItem(id){
 }
 function updateScore(){
   state.clarity = (typeof state.exactClarity === "number")
-    ? state.exactClarity : computeClarity();
+    ? Math.min(state.exactClarity, clarityCapForOpen())
+    : computeClarity();
   var score = state.clarity;
   if (score === null){
     $("scoreVal").textContent = "\u2013"; $("scoreFill").style.width = "0%";
@@ -7548,7 +7635,30 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     list.push({id:++uid, text:txt, quote:quote || "", done:false, key:opts.key || "",
                priority:opts.priority || "", q:opts.q || "", noAsk:!!opts.noAsk, rejected:!!opts.rejected});
   }
-  function quoted(it){ return evidenceValid(it.quote, text) ? "“" + it.quote + "”" : ""; }
+  /* v83 evidence guard: Confirmed needs an exact quote from the
+     CLIENT's words only — original brief + client answers. On a
+     rescan, `text` also carries BriefReady's own questions and the
+     instruction header; quoting those (e.g. an invented "WhatsApp
+     button" lifted from our question) must never confirm anything. */
+  var evidenceText = (isRescan
+    ? String(state.originalBriefText || "") + "\n" + answersTextAll()
+    : text + "\n" + answersTextAll());
+  function quoted(it){ return evidenceValid(it.quote, evidenceText) ? "“" + it.quote + "”" : ""; }
+  /* v83 deferred guard: "payments later" / "baad mein" / "phase 2"
+     is NOT confirmed scope for now — it goes to Unclear with a
+     when/in-scope question, however exact the quote is. */
+  function isDeferred(it){
+    var probe = String((it && it.text) || "") + " " +
+      String((it && it.quote) || "");
+    return /\b(later|baad\s*(mein|me)|future|phase\s*2|not now|abhi nahi|deferred|postpone[ds]?|next version|aage chalke|bad me)\b/i
+      .test(probe);
+  }
+  function addDeferredUnclear(it, key){
+    add(unclear, it.text + " — client put this off for later, so it is not confirmed for this build yet.",
+      quoted(it),
+      {key:key || essentialKey(it.key), priority:"should",
+       q:"You mentioned \u201c" + it.text + "\u201d for later — is it in scope for this build, or a later phase? If later, by when?"});
+  }
 
   var rejected = [];
   function noteRejected(name){
@@ -7571,24 +7681,24 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   /* Known facts first (AI-stated + evidence-checked), so unknowns below
      never re-ask what the AI already confirmed from the client's words. */
   var biz = b.business || {}, purp = b.purpose || {};
-  if (biz.name && (evidenceValid(biz.evidence, text) || evidenceValid(biz.name, text)))
+  if (biz.name && (evidenceValid(biz.evidence, evidenceText) || evidenceValid(biz.name, evidenceText)))
     state.known.title = String(biz.name).trim();
   var goal = purp.primaryGoal || purp.goal || (typeof b.purpose === "string" ? b.purpose : "");
-  if (goal && evidenceValid(purp.evidence || b.purpose_evidence, text) && !isRejectedName(goal))
+  if (goal && evidenceValid(purp.evidence || b.purpose_evidence, evidenceText) && !isRejectedName(goal))
     state.known.purpose = String(goal).trim();
   var pageNames = (Array.isArray(b.pages) ? b.pages : []).map(deepItem).filter(Boolean)
     .filter(function(it){ return it.text && quoted(it); })
     .map(function(it){ return it.text; });
   if (pageNames.length) state.known.pages = pageNames.join(", ");
-  else if (typeof b.pages === "string" && evidenceValid(b.pages, text)) state.known.pages = b.pages;
+  else if (typeof b.pages === "string" && evidenceValid(b.pages, evidenceText)) state.known.pages = b.pages;
   var deadline = b.deadline || {}, budget = b.budget || {};
   var dateVal = deadline.value || (typeof b.deadline === "string" ? b.deadline : b.date);
   /* Deadline only if quoted (v57): the date itself must appear in the
      client's words — urgency evidence ("jaldi") never proves a date. */
-  if (dateVal && evidenceValid(dateVal, text))
+  if (dateVal && evidenceValid(dateVal, evidenceText))
     state.known.date = String(dateVal).trim();
   var budgetVal = budget.value || (typeof b.budget === "string" ? b.budget : "");
-  if (budgetVal && evidenceValid(budgetVal, text))
+  if (budgetVal && evidenceValid(budgetVal, evidenceText))
     state.known.budget = String(budgetVal).trim();
   if (b.content && b.content.logoProvided && /\blogo\b/i.test(text))
     state.known.logo = "mentioned in brief";
@@ -7598,7 +7708,9 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
 
   (Array.isArray(b.features) ? b.features : []).map(deepItem).filter(Boolean).forEach(function(it){
     if (!it.text || it.status === "rejected") return;
-    if (it.status === "confirmed" && quoted(it) && !isRejectedName(it.text))
+    if (it.status === "confirmed" && isDeferred(it) && !isRejectedName(it.text))
+      addDeferredUnclear(it, "");
+    else if (it.status === "confirmed" && quoted(it) && !isRejectedName(it.text))
       add(confirmed, "Include: " + it.text, quoted(it));
     else if (it.status === "confirmed")
       add(unclear, it.text + " — AI suggested this, but no exact quote supports it. Confirm before building.",
@@ -7609,7 +7721,8 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   });
   (Array.isArray(b.confirmed) ? b.confirmed : []).map(deepItem).filter(Boolean).forEach(function(it){
     if (!it.text || isRejectedName(it.text)) return;
-    if (quoted(it)) add(confirmed, it.text, quoted(it), {key:essentialKey(it.key)});
+    if (isDeferred(it)) addDeferredUnclear(it);
+    else if (quoted(it)) add(confirmed, it.text, quoted(it), {key:essentialKey(it.key)});
     else add(unclear, it.text + " — AI suggested this, but no exact quote supports it. Confirm before building.",
       "", {key:essentialKey(it.key), priority:"should", q:"Please confirm: " + it.text + " — is that right?"});
   });
@@ -7623,10 +7736,10 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   (Array.isArray(flags.vague) ? flags.vague : []).forEach(function(w){
     var word = String((w && w.text) || w || "").trim();
     if (word && /^(jaldi|asap|urgent|urgently|soon|quickly|fast|turant|abhi|immediately)$/i.test(word)){
-      if (evidenceValid(word, text)) urgencyWords.push(word.toLowerCase());
+      if (evidenceValid(word, evidenceText)) urgencyWords.push(word.toLowerCase());
       return;
     }
-    if (word && evidenceValid(word, text)){
+    if (word && evidenceValid(word, evidenceText)){
       aiVague.push(word.toLowerCase());
       add(unclear, "“" + word + "” — vague word. What exactly should this look like?",
         quoteAround(text, word),
@@ -7641,7 +7754,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
        q:"By what exact date do you need this live? \u201c" + urgencyWords[0] + "\u201d tells us it is urgent, not when."});
   (Array.isArray(flags.abusive) ? flags.abusive : []).forEach(function(w){
     var word = String((w && w.text) || w || "").trim();
-    if (word && evidenceValid(word, text)){
+    if (word && evidenceValid(word, evidenceText)){
       aiAbusive.push(word.toLowerCase());
       add(unclear, "Abusive word flagged and crossed out: " + word + " — it never goes into the brief.",
         quoteAround(text, word), {key:"abusive-" + word.toLowerCase(), noAsk:true});
@@ -7650,7 +7763,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   (Array.isArray(flags.typos) ? flags.typos : []).forEach(function(t){
     var written = String((t && (t.written || t.word)) || "").trim();
     var likely = String((t && (t.likely || t.correction)) || "").trim();
-    if (written && likely && evidenceValid(written, text)){
+    if (written && likely && evidenceValid(written, evidenceText)){
       aiTypos.push({word:written.toLowerCase(), correction:likely});
       add(unclear, "Typo spotted: “" + written + "” — did you mean “" + likely + "”?",
         quoteAround(text, written),
@@ -7686,7 +7799,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     add(confirmed, "Rejected — do NOT include: " + r, quoteAround(text, r),
       {key:"rejected-" + r, rejected:true, noAsk:true});
   });
-  if (b.audience && b.audience.who && evidenceValid(b.audience.evidence, text))
+  if (b.audience && b.audience.who && evidenceValid(b.audience.evidence, evidenceText))
     add(confirmed, "Audience: " + b.audience.who, "“" + b.audience.evidence + "”", {key:"audience"});
   var design = b.design || {};
   /* v76: an AI colour counts ONLY if the guarded scan finds it as a
@@ -7704,7 +7817,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     if (name && guardedNames.indexOf(name) !== -1)
       add(confirmed, "Colour mentioned: " + name, quoteAround(text, name));
   });
-  if (design.style && evidenceValid(design.evidence, text))
+  if (design.style && evidenceValid(design.evidence, evidenceText))
     add(confirmed, "Style mentioned: " + design.style, "“" + design.evidence + "”", {key:"style"});
   else {
     var stylePhrase = stylePhrasesIn(text)[0];
@@ -7779,8 +7892,8 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     var label = String(c.criterion || c.label || c.name || "").trim();
     if (!label) return null;
     var proof = criteriaProof(label);
-    var stated = (!!(c.stated || c.pass || c.met) && evidenceValid(c.evidence, text)) || !!proof;
-    var ev = evidenceValid(c.evidence, text) ? c.evidence : proof;
+    var stated = (!!(c.stated || c.pass || c.met) && evidenceValid(c.evidence, evidenceText)) || !!proof;
+    var ev = evidenceValid(c.evidence, evidenceText) ? c.evidence : proof;
     return {status: stated ? "pass" : "missing", label:label,
             evidence: stated ? "“" + ev + "”" : "Not stated — becomes an Ask question."};
   }).filter(Boolean);
@@ -7812,6 +7925,9 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     state.scannedAnswersKey = answerRecordsKey(state.answerRecords);
   }
   renderXray(); renderCats();
+  /* v83: save to Saved briefs at verdict time + last-verdict
+     marker for refresh restore (preview save updates it later). */
+  try{ saveVerdictToSavedBriefs(); }catch(e){}
   if (typeof window.__BRIEFREADY_REFRESH_APPROVAL_SCOPE__ === "function")
     window.__BRIEFREADY_REFRESH_APPROVAL_SCOPE__("debrief");
   if (isRescan && opts.prevClarity != null && state.clarity !== null){
@@ -8433,6 +8549,7 @@ function clearPromptOnly(){
 }
 function clearEverything(){
   window.__BRIEFREADY_BRIEF_TOUCHED__ = true;
+  try{ localStorage.removeItem("briefready-last-verdict-v1"); }catch(e){}
   /* final-features owns voice/mic/recorder + approval/scope/intake
      session state; clearSessionEntriesOnLoad owns the rest. Both
      cancel in-flight runs so nothing lands after the clear. */
@@ -9000,6 +9117,8 @@ function clearSessionEntriesOnLoad(){
   if (typeof syncClearButtons === "function") syncClearButtons();
 }
 clearSessionEntriesOnLoad();
+/* v83: refresh restores the last verdict (prompt stays empty). */
+try{ restoreLastVerdictOnLoad(); }catch(e){}
 /* Why text could survive a reload before: browser form-restore /
    bfcache. autocomplete="off" alone does not stop either — Chrome
    restores textarea values on reload and restores the whole page
@@ -9044,6 +9163,9 @@ function forceClearRestoredEntries(reason){
      wiped by the initial pageshow/load clear racing its decode. */
   if (reason !== "bfcache" && incomingBriefLoad()) return;
   clearSessionEntriesOnLoad();
+  /* v83: verdict comes back after the entry clear; prompt empty. */
+  try{ restoreLastVerdictOnLoad(); }catch(e){}
+  if ($("brief")) $("brief").value = "";
   if (typeof renderGate === "function") renderGate();
   if (typeof renderCats === "function") renderCats();
   refreshApprovalScopeSoon("reload-" + reason);
