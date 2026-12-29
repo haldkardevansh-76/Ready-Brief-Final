@@ -2977,3 +2977,20 @@ body.client-approval-mode main.wrap{padding-top:8px!important;gap:12px!important
 #clientApproval .ca-card{padding:10px 0!important}
 .ca-main .ca-message,.ca-main .ca-brief{margin-top:0!important}
 @media(max-width:820px){.ca-layout{gap:12px!important}}
+
+/* v88 dark verdict: expanded column text was squeezed by handle+
+   checkbox+edit button in a ~280px column. Give text the width:
+   slimmer cat padding, tiny handle/edit, label flexes full. */
+#cats{gap:12px}
+.cat,.cat:first-child,.cat:last-child{padding:18px 14px 14px}
+ul.items li{gap:6px;padding:12px 4px}
+ul.items .handle{min-width:18px;min-height:28px;margin:0;padding:2px 0;font-size:.9rem}
+ul.items input[type="checkbox"]{width:18px;height:18px}
+ul.items label{flex:1 1 auto;min-width:0}
+ul.items .edit-btn{min-height:28px;padding:.1rem .35rem;font-size:.78rem}
+@media(min-width:921px){#cats:has(details.cat[open]){grid-template-columns:minmax(0,.85fr) minmax(0,1.3fr) minmax(0,.85fr)}}
+/* v88 thumbnail fallback: never blank white */
+.pp-thumb{position:relative;background:linear-gradient(135deg,#6e24e9,#ce35ab 55%,#ff5c39)}
+.pp-thumb::after{content:"Preview ready — tap See preview";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800;font-size:.95rem;text-align:center;padding:12px;pointer-events:none}
+.pp-thumb iframe{position:relative;z-index:1;background:transparent}
+.pp-thumb.has-thumb::after{display:none}

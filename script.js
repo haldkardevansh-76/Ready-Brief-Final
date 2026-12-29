@@ -2594,6 +2594,8 @@ function renderPreviewPopup(){
       frame.dataset.thumbSig = thumbSig;
       try{ frame.removeAttribute("loading"); }catch(e){}
       try{ frame.srcdoc = sanitizePreviewHtml(p.html) || ""; }catch(e){}
+      thumb.classList.remove("has-thumb");
+      frame.onload = function(){ try{ var t=(frame.contentDocument&&frame.contentDocument.body&&frame.contentDocument.body.innerText||"").trim(); if(t.length>20) thumb.classList.add("has-thumb"); }catch(e){ thumb.classList.add("has-thumb"); } };
     }
     thumb.hidden = !showThumb;
   }
