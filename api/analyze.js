@@ -521,7 +521,7 @@ pages, prices, deadlines or business details. If it is not stated, it is unknown
 
 Rules:
 - Understand English, Hindi and Hinglish (Roman Hindi), typos and slang.
-- Negation matters: "menu but no online ordering" => ordering is REJECTED, not confirmed.
+- Negation is clause-scoped: "menu aur prices dikhao, lekin online ordering nahi chahiye" => menu YES (confirmed, with prices), online ordering NO (rejected). A feature positively stated before lekin/but stays confirmed; only the feature inside the negated clause is rejected. Never list menu as rejected or as a contradiction in that pattern.
 - Comparisons are not features: "like Swiggy but only our cafe menu" confirms a cafe
   menu; it does not confirm delivery, ordering or payments.
 - Colours: list EVERY colour named in the text (or exact hex codes) — including terracotta, mustard, sage, rust, sand, charcoal, cream — and nothing else. A colour inside the business name alone is not a colour choice.
@@ -733,6 +733,28 @@ function validate(brief, originalText) {
   brief.contradictions = brief.contradictions.map((c) =>
     humanizeKeyText(typeof c === "string" ? c : c?.text || JSON.stringify(c)));
 
+  // v89 contradiction guard: menu YES + ordering NO (different
+  // clauses) is a clear instruction, not a contradiction. Drop any
+  // model contradiction whose mentioned features each have one clean
+  // deterministic status and at least one is positively stated.
+  brief.contradictions = brief.contradictions.filter((c) => {
+    const low = String(c).toLowerCase();
+    if (!/reject|contradict|conflict|both|nahi|not wanted|versus|\bvs\b/.test(low))
+      return true;
+    const mentioned = mentions.filter((m) =>
+      low.includes(m.name.toLowerCase()) ||
+      m.name.toLowerCase().split(" /").some((part) =>
+        part.length > 3 && low.includes(part)));
+    if (!mentioned.length) return true;
+    if (mentioned.some((m) => m.clash)) return true;
+    return !mentioned.some((m) => m.status === "confirmed");
+  });
+  // "No logo yet" (brief or client answer) is missing/to-confirm,
+  // never logoProvided.
+  const noLogoYet = /\b(no|not|nahi|nahin|without|bina)\b[^.!?]{0,24}\blogo\b|\blogo\b[^.!?]{0,24}\b(nahi|nahin|yet|later|baad|pending|missing)\b/i
+    .test(String(originalText || ""));
+  if (noLogoYet && brief.content) brief.content.logoProvided = false;
+
   // Focus points (evidence-checked, deterministic hero fallback).
   brief.focusPoints = (brief.focusPoints || []).filter((p) => {
     if (evidenceOk(p.evidence)) return true;
@@ -771,7 +793,9 @@ function validate(brief, originalText) {
     colours: brief.design.colours.length > 0, colors: brief.design.colours.length > 0,
     style: Boolean(brief.design.style) || brief.design.colours.length > 0,
     deadline: Boolean(brief.deadline.value), budget: Boolean(brief.budget.value),
-    logo: Boolean(brief.content?.logoProvided) || /\blogo\b/i.test(originalText),
+    logo: Boolean(brief.content?.logoProvided) ||
+      (/\blogo\b/i.test(originalText) &&
+       !/\b(no|not|nahi|nahin|without|bina)\b[^.!?]{0,24}\blogo\b|\blogo\b[^.!?]{0,24}\b(nahi|nahin|yet|later|baad|pending|missing)\b/i.test(originalText)),
     title: Boolean(brief.business.name), name: Boolean(brief.business.name),
     location: Boolean(brief.business.location),
     content: Boolean(brief.content?.textProvided || brief.content?.photosProvided),
@@ -857,7 +881,10 @@ function validate(brief, originalText) {
     .filter((u) => u && !knownField(u.field))
     .map((u) => ({
       field: humanizeKeyText(String(u.field || "detail")),
-      priority: u.priority === "must" ? "must" : "should",
+      priority: (u.priority === "must" ||
+        /budget|deadline|location|address|purpose|main action|cta|logo|title|business name|pages/i
+          .test(String(u.field || "") + " " + String(u.question || "")))
+        ? "must" : "should",
       question: humanizeKeyText(String(u.question || "")),
     }))
     .filter((u) => u.question);
@@ -868,6 +895,12 @@ function validate(brief, originalText) {
     [!brief.pages.length, "Pages", "Which pages do you need (home, about, menu/services, gallery, contact…)?"],
     [!brief.deadline.value, "Deadline", "By what exact date do you need this live?"],
     [!brief.budget.value, "Budget", "What budget range should we build within?"],
+    [!proven.logo, "Logo",
+      "Do you have a logo file ready to share, or is there no logo yet?"],
+    [!brief.business.location &&
+      /cafe|coffee|restaurant|bakery|gym|fitness|salon|clinic|hotel|shop|store/i
+        .test(String(brief.business.type || "")),
+      "Location", "What is the exact location / address visitors should come to?"],
   ];
   for (const [missing, field, question] of mustAsk) {
     if (missing && !brief.unknowns.some((u) =>

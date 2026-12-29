@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="briefready-build" content="20261229-judgefront-v88">
-<!-- Export cache-busting: reference style.css?v=20261229-judgefront-v88 and script.js?v=20261229-judgefront-v88 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261229-judgefront-v89">
+<!-- Export cache-busting: reference style.css?v=20261229-judgefront-v89 and script.js?v=20261229-judgefront-v89 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -91,7 +91,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261229-judgefront-v88">
+<link rel="stylesheet" href="style.css?v=20261229-judgefront-v89">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -125,6 +125,17 @@
       <button type="button" id="startBtn" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;align-items:center;justify-content:center;gap:14px;min-height:56px;padding:1rem 2.1rem;border-radius:999px;cursor:pointer;background:linear-gradient(92deg,#6e24e9,#ce35ab 55%,#fa516d);color:#ffffff;border:0;box-shadow:0 14px 34px rgba(206,53,171,.35);font-size:1.06rem;font-weight:550">Start analysing the prompts <span class="arr" aria-hidden="true">→</span></button>
       <span class="intro-skip" aria-hidden="true">click or press any key to skip the animation</span>
     </div>
+    <aside class="intro-verdict" aria-label="Example verdict: clarity 42 out of 100, below the build gate of 70">
+      <p class="iv-eyebrow">Example verdict</p>
+      <p class="iv-score"><b>42</b><span>/100 clarity</span></p>
+      <p class="iv-gate"><b>Gate 70 — not yet.</b> Ask first.</p>
+      <ul class="iv-rows">
+        <li><i class="d-c" aria-hidden="true"></i>Confirmed<b>3</b></li>
+        <li><i class="d-u" aria-hidden="true"></i>Unclear<b>2</b></li>
+        <li><i class="d-m" aria-hidden="true"></i>Missing<b>4</b></li>
+      </ul>
+      <p class="iv-quote">&ldquo;Modern cyan coffee site ASAP&rdquo; &rarr; menu? prices? delivery?</p>
+    </aside>
   </div>
   <div class="intro-bottom" style="flex:none;display:flex;flex-wrap:wrap;gap:8px 26px;justify-content:space-between;width:100%;max-width:1180px;margin:0 auto;box-sizing:border-box;padding:0 clamp(20px,5vw,48px) 44px">
     <span>Team ROCKET</span>
@@ -436,7 +447,7 @@
           <div class="row">
             <button type="button" class="primary" id="genApprovalBtn" disabled aria-describedby="approvalNote2">Create approval link</button>
             <button type="button" id="copyApprovalBtn" aria-disabled="true" title="Copy the client approval link — if none exists yet, this creates one first">Copy link</button>
-            <a id="waApprovalLink" href="#" target="_blank" rel="noopener" hidden>Send on WhatsApp ↗</a>
+            <a id="waApprovalLink" class="wa-share-btn" href="#" target="_blank" rel="noopener" hidden>Send on WhatsApp ↗</a>
           </div>
           <input type="text" id="approvalLinkOut" readonly autocomplete="off" placeholder="Approval link appears here" aria-label="Client approval link">
           <p id="approvalNote2" aria-live="polite"></p>
@@ -611,9 +622,30 @@
     </ol>
   </section>
 
+  <!-- 06 · DOCS: one compact section, BLUF first -->
+  <section class="block docs" id="docs" aria-labelledby="h-docs">
+    <div class="block-head"><div>
+      <h2 id="h-docs" data-num="06">How it decides</h2>
+    </div></div>
+    <div class="docs-grid">
+      <article class="docs-card">
+        <h3><b>70</b> is the build gate</h3>
+        <p>Clarity is scored <b>/100</b>. <b>70+</b> = clear enough to build. Below 70 = ask the client first. <b>100</b> only when nothing is open.</p>
+      </article>
+      <article class="docs-card">
+        <h3>AI reads, never assumes</h3>
+        <p>Each debrief sends the brief to AI for that run; briefs are not kept server-side. Saved briefs stay <b>on this device</b>. Unclear stays unclear — it becomes a question, not a guess.</p>
+      </article>
+      <article class="docs-card">
+        <h3>Sign-off has limits</h3>
+        <p>Creating a link approves nothing. The client&rsquo;s return link is the sign-off — <b>checksum-verified</b>, name self-typed. Below <b>70/100</b> the build stays locked until a rescan with their answers reaches the gate.</p>
+      </article>
+    </div>
+  </section>
+
   <footer>
     <span class="big">Vague in. Clear out.</span>
-    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">1 Debrief</a><a href="#verdict">2 Verdict</a><a href="#ask">3 Questions</a><a href="#prompt">4 Ready prompt</a><a href="#saved">5 Saved</a><a href="#next">6 Features</a></nav>
+    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">1 Debrief</a><a href="#verdict">2 Verdict</a><a href="#ask">3 Questions</a><a href="#prompt">4 Ready prompt</a><a href="#saved">5 Saved</a><a href="#next">6 Features</a><a href="#docs">7 How it decides</a></nav>
     <ul class="shortcuts">
       <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> debrief with AI</li>
       <li><kbd>/</kbd> sample requests</li>
@@ -630,10 +662,16 @@
   <div class="a-dots" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
   <div class="a-track" role="progressbar" aria-label="Analysing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="analyseBar"><div class="a-fill" id="analyseFill"></div></div>
   <p class="a-pct"><span id="analysePct">0%</span><span id="analysePctSuffix"> · confirmed · unclear · missing</span></p>
+  <ol class="a-skeleton" aria-hidden="true">
+    <li><b>1</b><span>Read exact words</span><i></i></li>
+    <li><b>2</b><span>Sort confirmed · unclear · missing</span><i></i></li>
+    <li><b>3</b><span>Score clarity + questions</span><i></i></li>
+  </ol>
   <p class="a-note">Usually 20–60 seconds</p>
   <button type="button" id="analyseCancelBtn" class="analyse-cancel">Cancel debrief</button>
 </div>
 <div class="preview-popup" id="previewPopup" role="status" aria-live="polite" hidden>
+  <button type="button" class="pp-collapse" id="previewPopupCollapse" aria-expanded="true" aria-controls="previewPopup">Collapse</button>
   <button type="button" class="pp-close" id="previewPopupClose" aria-label="Dismiss preview popup — reopen it from Saved briefs" title="Close — reopen anytime from Saved briefs below">✕</button>
   <p class="pp-eyebrow"><span class="pp-spinner" id="previewPopupSpinner" aria-hidden="true" hidden></span><span class="pp-dot" id="previewPopupDot" aria-hidden="true" hidden></span><span id="previewPopupEyebrow">AI preview</span></p>
   <p class="pp-title" id="previewPopupTitle">Preview is being generated…</p>
@@ -675,7 +713,7 @@
 </div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261229-judgefront-v88. It is independent of the
+     script.js?v=20261229-judgefront-v89. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -684,7 +722,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261229-judgefront-v88";
+  var BUILD = "20261229-judgefront-v89";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
@@ -954,7 +992,7 @@
   });
 })();
 </script>
-<script defer src="script.js?v=20261229-judgefront-v88"></script>
-<script defer src="final-features.js?v=20261229-judgefront-v88"></script>
+<script defer src="script.js?v=20261229-judgefront-v89"></script>
+<script defer src="final-features.js?v=20261229-judgefront-v89"></script>
 </body>
 </html>

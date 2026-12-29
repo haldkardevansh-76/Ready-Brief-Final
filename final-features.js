@@ -121,6 +121,7 @@
       n.rel = "noopener";
     }
     n.dataset.waUrl = url;
+    n.hidden = false; /* v89: the share button must actually show */
     return n;
   }
   function copyOwn(text, note) {
@@ -189,7 +190,7 @@
     lastApprovalLink = ""; lastApprovalLinkFor = "";
     setLinkOut("approvalLinkOut", "");
     var wa = el("waApprovalLink");
-    if (wa && wa.dataset) delete wa.dataset.waUrl;
+    if (wa) { wa.hidden = true; if (wa.dataset) delete wa.dataset.waUrl; }
     lastScopeResult = null;
     var sr = el("scopeResult"); if (sr) sr.innerHTML = "";
     var si = el("scopeInput"); if (si) si.value = "";
@@ -1089,6 +1090,13 @@
       unclear: itemTexts("unclear"),
       missing: itemTexts("missing"),
       rejected: rejectedTexts(),
+      preview: (function () {
+        var p = st.preview || {};
+        var ready = p.status === "ready" && !!p.html && !st.previewStale;
+        return { ready: !!ready,
+                 architecture: ready && p.meta && p.meta.architecture
+                   ? String(p.meta.architecture) : "" };
+      })(),
       questions: openQuestionList().map(function (i) {
         return { key: i.key || "", q: i.q || i.text || "",
                  priority: i.priority === "must" ? "must" : "should" };
@@ -1197,6 +1205,27 @@
         return "<li>" + escHtml(humanText(t)) + "</li>";
       }).join("") + "</ul></details>";
   }
+  function compactScopeHtml(payload) {
+    function first(arr, empty) {
+      arr = arr || [];
+      if (!arr.length) return escHtml(empty);
+      var shown = arr.slice(0, 2).map(function (t) {
+        return escHtml(humanText(t));
+      }).join(" · ");
+      return shown + (arr.length > 2 ? " · +" + (arr.length - 2) + " more" : "");
+    }
+    var pv = payload.preview || {};
+    return "<div class=\"ca-preview-scope\">" +
+      "<p><b>Preview</b><span>" + (pv.ready
+        ? "Design preview made from confirmed only" +
+          (pv.architecture ? " · " + escHtml(pv.architecture) : "")
+        : "No preview in this link — the scope below is what you approve") +
+      "</span></p>" +
+      "<p><b>In scope</b><span>" +
+        first(payload.confirmed, "Nothing confirmed yet") + "</span></p>" +
+      "<p><b>Not included</b><span>" +
+        first(payload.rejected, "Nothing excluded") + "</span></p></div>";
+  }
   function renderClientApproval(payload) {
     var wrap = el("clientApproval"), body = el("clientApprovalBody");
     if (!wrap || !body) {
@@ -1265,6 +1294,7 @@
         "<p class=\"ca-signoff-note\">You get a return link to send back.</p>" +
       "</section></div>" +
       "<aside class=\"ca-summary\"><h4>Summary</h4>" +
+      compactScopeHtml(payload) +
       listHtml("Confirmed", payload.confirmed, "confirmed") +
       listHtml("Unclear", payload.unclear, "unclear") +
       listHtml("Missing", payload.missing, "missing") +
@@ -1494,7 +1524,7 @@
         lastApprovalLink = ""; lastApprovalLinkFor = "";
         setLinkOut("approvalLinkOut", "");
         var wa = el("waApprovalLink");
-        if (wa && wa.dataset) delete wa.dataset.waUrl;
+        if (wa) { wa.hidden = true; if (wa.dataset) delete wa.dataset.waUrl; }
       }
       lastScopeResult = null;
       var sr = el("scopeResult");
@@ -3020,6 +3050,23 @@ setIntake("Recording… " + t);
     if (showBtn) showBtn.hidden = !hiddenTranscript;
     syncVoicePlayerControls();
   }
+  function wirePreviewCollapse() {
+    var pop = el("previewPopup"), btn = el("previewPopupCollapse");
+    if (!pop || !btn) return;
+    function sync() {
+      var compact = pop.classList.contains("is-compact");
+      btn.textContent = compact ? "Expand" : "Collapse";
+      btn.setAttribute("aria-expanded", compact ? "false" : "true");
+    }
+    btn.addEventListener("click", function () {
+      pop.classList.toggle("is-compact");
+      sync();
+    });
+    if (typeof MutationObserver === "function")
+      new MutationObserver(sync).observe(pop,
+        { attributes: true, attributeFilter: ["class"] });
+    sync();
+  }
   function init() {
     if (!doc) return;
     wireApproval();
@@ -3028,6 +3075,7 @@ setIntake("Recording… " + t);
     wireVoiceFile();
     wireRecord();
     wireScope();
+    wirePreviewCollapse();
     /* v72 reload-clears-entries: approval/scope/intake text from a
        previous session (or browser form-restore) never survives a
        fresh load. Saved briefs, the approval record and the approved

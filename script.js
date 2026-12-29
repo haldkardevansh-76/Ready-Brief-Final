@@ -552,8 +552,9 @@ if (newEntryCloseEl) newEntryCloseEl.addEventListener("click", dismissNewEntryPo
    ticking by hand: clarity/questions update live, approval re-opens.
    When everything is already ticked the button unticks all. */
 function allVerdictItems(catId){
-  return catId ? state.items[catId].slice()
-    : state.items.confirmed.concat(state.items.unclear, state.items.missing);
+  return catId ? (catId === "confirmed" ? confirmedItems()
+                    : state.items[catId].slice())
+    : confirmedItems().concat(state.items.unclear, state.items.missing);
 }
 function setAllDone(catId){
   var items = allVerdictItems(catId);
@@ -601,8 +602,15 @@ function generateSuggestions(){
   var name = (state.clientName || "").trim() ||
              (state.known && state.known.title) || "the business";
   var arch = (typeof currentArchVar === "function" ? currentArchVar().arch : "") || "";
-  var confirmed = state.items.confirmed.filter(function(i){ return !i.rejected; });
-  var confirmedText = confirmed.map(function(i){ return i.text; }).join(" · ");
+  var confirmed = confirmedItems();
+  /* Answered topics count as settled here too: an answered location /
+     hours / reservation must never be re-suggested as an extra idea,
+     whatever the CTA (visit/call) is. */
+  var answeredText = answerRecordsText() + " · " +
+    Object.keys(state.known || {}).map(function(k){
+      return k + " " + state.known[k]; }).join(" · ");
+  var confirmedText = confirmed.map(function(i){ return i.text; }).join(" · ") +
+    " · " + answeredText;
   var focus = (state.focusPoints || []).map(function(f){ return f.label; });
   var focusText = focus.join(" · ");
   var gaps = state.items.missing.concat(state.items.unclear)
@@ -616,6 +624,16 @@ function generateSuggestions(){
   var out = [];
   function push(id, score, title, detail, why){
     if (rejected.indexOf(title.toLowerCase()) !== -1) return;
+    var probe = (id + " " + title).toLowerCase();
+    var settled = confirmedText.toLowerCase();
+    if (/location|visit-us|visit us|opening hours|address|directions/.test(probe) &&
+        /location|address|opening hours|timings|directions|visit us/.test(settled) &&
+        (knownLocationValue() || /hours|timings/.test(settled)))
+      return;
+    if (/reservation|booking form|table booking/.test(probe) &&
+        /reservation|booking|book a table/.test(settled) &&
+        /reservation|booking|book a table/.test(answeredText.toLowerCase()))
+      return;
     if (out.some(function(s){ return s.id === id; })) return;
     out.push({id:id, score:score, title:title, detail:detail, why:why});
   }
@@ -664,7 +682,18 @@ function generateSuggestions(){
   var archFields = (ARCHETYPES[arch] && ARCHETYPES[arch].fields) || [];
   archFields.forEach(function(field, i){
     var stem = field.toLowerCase().split(/[^a-z]+/).filter(function(w){ return w.length > 3; })[0];
-    if (stem && confirmedText.toLowerCase().indexOf(stem) !== -1) return;
+    var fieldWords = field.toLowerCase().split(/[^a-z]+/)
+      .filter(function(w){ return w.length > 3; });
+    var topicRe = /location|map/.test(field.toLowerCase())
+        ? /location|address|google map|directions/
+      : /hours|timings/.test(field.toLowerCase())
+        ? /opening hours|hours|timings|\d\s*(am|pm)/
+      : /reservation|booking/.test(field.toLowerCase())
+        ? /reservation|booking|book a table/
+      : null;
+    if (topicRe && topicRe.test(confirmedText.toLowerCase())) return;
+    if (fieldWords.some(function(w){
+      return confirmedText.toLowerCase().indexOf(w) !== -1; })) return;
     if (stem && rejected.indexOf(stem) !== -1) return;
     push("arch-field-" + i, 80 - i,
       "Add " + field + " — standard for a " + arch + " site, missing here",
@@ -701,7 +730,8 @@ function generateSuggestions(){
       "A photo strip of the best work or best-selling items right after the hero, using only " + name + "’s real photos — one-line caption each, price only if confirmed.",
       "People buy what they can see.");
   if (has(/visit|shop|cafe|restaurant|salon|clinic|gym|studio|store|address|near|local/) &&
-      !/directions|opening hours|visit us/.test(confirmedText.toLowerCase()))
+      !knownLocationValue() &&
+      !/directions|opening hours|visit us|location|address/.test(confirmedText.toLowerCase()))
     push("location", 68, "Visit-us block for " + name,
       "Address, opening hours and a Get directions button in one block above the footer (and in the footer), so a visitor on their phone can reach " + name + " in two taps. Exact address/hours from the client only.",
       "“Where and when” is the last question before visiting.");
@@ -1234,18 +1264,26 @@ var SUBJECTS = ["coffee","cafe","café","restaurant","bakery","portfolio","dashb
 /* Negations: "online ordering NAHI chahiye" / "no delivery" must never
    become a confirmed feature or purpose. Rejected items are recorded
    explicitly so the preview and corrected prompt exclude them. */
-var REJECTABLE = ["online ordering","ordering","delivery","booking","reservations","cart","checkout","payment","login","blog","newsletter","popups","animation","animations"];
+var REJECTABLE = ["online ordering","ordering","delivery","booking","reservations","cart","checkout","payment","login","blog","newsletter","popups","animation","animations","menu","gallery","whatsapp","contact form"];
 function findRejected(text){
-  var low = " " + text.toLowerCase() + " ", out = [];
-  REJECTABLE.forEach(function(f){
-    var escF = f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    var before = new RegExp("\\b(no|not|never|without|don'?t|do not|nahi|mat)\\b[^.!?]{0,24}\\b" + escF + "\\b");
-    var after  = new RegExp("\\b" + escF + "\\b[^.!?]{0,18}\\b(nahi|not|no|never|mat)\\b");
-    if (before.test(low) || after.test(low)) out.push(f);
+  /* Clause-scoped only: a feature is rejected when ITS OWN clause is
+     negated. "menu aur prices dikhao, lekin online ordering nahi
+     chahiye" rejects ordering alone — menu/prices stay confirmed. */
+  var out = [];
+  briefClauses(text).forEach(function(clause){
+    if (!clauseNegated(clause)) return;
+    REJECTABLE.forEach(function(f){
+      if (clauseHasFeature(clause, [f]) && out.indexOf(f) === -1 &&
+          !out.some(function(o){ return o.indexOf(f) !== -1; }) &&
+          !isFalseRejectedClaim(f, text))
+        out.push(f);
+    });
   });
   return out;
 }
 function isRejected(term){
+  if (state.briefText && isFalseRejectedClaim(term, state.briefText))
+    return false;
   return (state.rejected || []).some(function(r){
     return r === term || r.indexOf(term) !== -1 || term.indexOf(r) !== -1;
   });
@@ -1298,7 +1336,10 @@ function quoteAround(text, term){
 
 /* ============ X-ray: the original sentence, every word flagged ============ */
 function renderXray(){
-  var text = state.briefText;
+  /* Judged text = the client's exact original words, in full, even
+     though the prompt box clears after debrief and a rescan sends
+     original+answers. Never the rescan composite, never clipped. */
+  var text = state.originalBriefText || state.briefText;
   if (!text) return;
   /* Flags come from the AI debrief only — nothing is flagged locally. */
   var flags0 = state.aiFlags || {vague:[], abusive:[], typos:[]};
@@ -1307,7 +1348,7 @@ function renderXray(){
   var vagueSet = new Set((flags0.vague || []).map(function(w){ return String(w).toLowerCase(); }));
   var abusiveSet = new Set((flags0.abusive || []).map(function(w){ return String(w).toLowerCase(); }));
   var confirmedWords = new Set();
-  state.items.confirmed.forEach(function(it){
+  confirmedItems().forEach(function(it){
     String(it.quote || "").toLowerCase().replace(/[“”"']/g, " ").split(/[^a-zà-ÿ0-9]+/)
       .forEach(function(w){ if (w.length >= 3 && !STOP.has(w)) confirmedWords.add(w); });
   });
@@ -1341,7 +1382,12 @@ function renderXray(){
     last = m.index + raw.length;
   }
   html += esc(text.slice(last));
-  $("xrayText").innerHTML = "“" + html + "”";
+  var xrayEl = $("xrayText");
+  xrayEl.hidden = false;
+  xrayEl.style.maxHeight = "none";
+  xrayEl.style.overflow = "visible";
+  xrayEl.style.whiteSpace = "normal";
+  xrayEl.innerHTML = "“" + html + "”";
   $("xrayWhy").innerHTML = "<b>" + vagueSet.size + " vague · " + abusiveSet.size + " abusive · " +
     Object.keys(typoMap).length + " typo" + (Object.keys(typoMap).length === 1 ? "" : "s") +
     " (AI-flagged).</b> Tap any flagged word to see why.";
@@ -1354,9 +1400,152 @@ function renderXray(){
 }
 
 /* ============ Clarity /100 (PPT slide 5) ============ */
+/* v89 one-source confirmed list: rejected features are NOT confirmed
+   items. They travel separately (state.rejected -> prompt "do NOT
+   include", client payload "Not included", baseline.rejected), so the
+   verdict count, listed rows, prompt list, preview/handoff payloads
+   and clarity all count this exact list and can never diverge. */
+function confirmedItems(){
+  return ((state.items && state.items.confirmed) || []).filter(function(i){
+    return i && !i.rejected && String(i.text || "").trim();
+  });
+}
+function confirmedCount(){ return confirmedItems().length; }
+/* "No logo yet" is a missing/to-confirm state, never a logo value. */
+function isMissingLogoValue(v){
+  var t = String(v == null ? "" : v).toLowerCase().trim();
+  if (!t) return false;
+  if (/attached|provided|file|uploaded|sent|ready hai|logo hai\b/.test(t) &&
+      !/\b(no|not|nahi|nahin|yet|later|baad)\b/.test(t)) return false;
+  return /\b(no|not|none|without|bina)\b[^.!?]{0,24}\blogo\b/.test(t) ||
+    /\blogo\b[^.!?]{0,24}\b(nahi|nahin|not|yet|later|baad|pending|missing|unavailable|ready nahi)\b/.test(t) ||
+    /^(no|nahi|nahin|not yet|abhi nahi|later|baad mein|baad me)\b/.test(t) && /logo|yet|abhi|baad/.test(t);
+}
+function answerRecordsText(){
+  var parts = [];
+  qualityAnswerRecords(state.answerRecords || []).forEach(function(r){
+    parts.push(String(r.q || "") + " " + String(r.answer || ""));
+  });
+  Object.keys(state.answers || {}).forEach(function(k){
+    parts.push(k + " " + String(state.answers[k] || ""));
+  });
+  return parts.join(" · ");
+}
+function knownLocationValue(){
+  if (state.known && String(state.known.location || "").trim())
+    return String(state.known.location).trim();
+  var found = "";
+  qualityAnswerRecords(state.answerRecords || []).forEach(function(r){
+    if (!found && /location|address|city|map|kahan|address kya/i.test(
+        String(r.key || "") + " " + String(r.q || "")) &&
+        String(r.answer || "").trim())
+      found = String(r.answer).trim();
+  });
+  if (found) return found;
+  var dict = state.answers || {};
+  var keys = Object.keys(dict).filter(function(k){
+    return /location|address|city/i.test(k) && String(dict[k] || "").trim();
+  });
+  return keys.length ? String(dict[keys[0]]).trim() : "";
+}
+/* v89 clause-scoped negation: "menu aur prices dikhao, lekin online
+   ordering nahi chahiye" — menu/prices sit in a positive clause before
+   lekin/but and stay confirmed; only the feature inside the negated
+   clause (online ordering) is rejected. A negation never reaches
+   across lekin/but/comma/aur into a neighbouring clause. */
+var FEATURE_ALIASES = [
+  ["online ordering", ["online ordering","order online","ordering"]],
+  ["menu", ["menu"]], ["prices", ["prices","price list","pricing","price"]],
+  ["delivery", ["home delivery","delivery"]],
+  ["booking", ["table booking","booking","reservations","reservation","book a table"]],
+  ["payment", ["online payment","payment gateway","payment","upi"]],
+  ["cart", ["shopping cart","cart"]], ["checkout", ["checkout"]],
+  ["login", ["login","sign up","signup","accounts"]],
+  ["blog", ["blog"]], ["newsletter", ["newsletter"]],
+  ["gallery", ["photo gallery","gallery"]],
+  ["contact form", ["contact form"]], ["whatsapp", ["whatsapp"]],
+  ["location", ["google map","location","address","map"]],
+  ["hours", ["opening hours","hours","timings"]],
+  ["logo", ["logo"]], ["dashboard", ["dashboard"]],
+  ["search", ["search"]], ["filters", ["filters","filter"]]
+];
+function briefClauses(text){
+  return String(text || "")
+    .split(/[.!?\u0964\n;\u2022\u00b7]+|,\s*|\s+\b(?:and|aur|but|lekin)\b\s+/i)
+    .map(function(c){ return c.trim(); }).filter(Boolean);
+}
+function featureAliasesFor(name){
+  var n = String(name || "").toLowerCase()
+    .replace(/^include:\s*/, "").replace(/^rejected[^:]*:\s*/, "").trim();
+  for (var i = 0; i < FEATURE_ALIASES.length; i++){
+    var canon = FEATURE_ALIASES[i][0], aliases = FEATURE_ALIASES[i][1];
+    if (n === canon || aliases.some(function(a){
+      return n.indexOf(a) !== -1; })) return aliases;
+  }
+  var toks = n.split(/[^a-z]+/).filter(function(w){
+    return w.length > 3 && ["with","section","page","include","feature"].indexOf(w) === -1;
+  });
+  return toks.length ? toks : (n ? [n] : []);
+}
+function clauseHasFeature(clause, aliases){
+  var low = " " + String(clause || "").toLowerCase() + " ";
+  return aliases.some(function(a){ return low.indexOf(a) !== -1; });
+}
+function clauseNegated(clause){
+  return /\b(no|not|never|without|bina|nahi|nahin|mat|don't|dont|do not|remove|removed|exclude|excluded|band karo|hata do)\b/i
+    .test(String(clause || ""));
+}
+function featureMentionStatus(name, text){
+  var aliases = featureAliasesFor(name);
+  var clauses = briefClauses(text);
+  var contrast = String(text || "").split(/\b(?:lekin|but)\b/i);
+  var beforeContrast = contrast.length > 1 ? contrast[0] : "";
+  var positive = false, negated = false, positiveBeforeContrast = false;
+  clauses.forEach(function(c){
+    if (!clauseHasFeature(c, aliases)) return;
+    if (clauseNegated(c)) negated = true;
+    else if (!/\?|\bmaybe\b|\bshayad\b/i.test(c)) positive = true;
+  });
+  if (beforeContrast && briefClauses(beforeContrast).some(function(c){
+    return clauseHasFeature(c, aliases) && !clauseNegated(c);
+  })) positiveBeforeContrast = true;
+  return {positive:positive, negated:negated,
+          positiveBeforeContrast:positiveBeforeContrast,
+          clash:positive && negated};
+}
+function isFalseRejectedClaim(name, text){
+  var st = featureMentionStatus(name, text);
+  return st.positive && !st.negated;
+}
+function isFalseContradictionClaim(claim, text){
+  var low = String(claim || "").toLowerCase();
+  if (!/reject|contradict|conflict|both|nahi|not wanted|do not include|versus|\bvs\b/.test(low))
+    return false;
+  var mentioned = FEATURE_ALIASES.filter(function(pair){
+    return pair[1].some(function(a){ return low.indexOf(a) !== -1; });
+  }).map(function(pair){ return pair[0]; });
+  if (!mentioned.length) return false;
+  var statuses = mentioned.map(function(name){
+    return featureMentionStatus(name, text);
+  });
+  if (statuses.some(function(st){ return st.clash; })) return false;
+  /* Every mentioned feature has one clean status (menu YES in its
+     clause, ordering NO in its own) — that is a clear instruction,
+     not a contradiction, however the model phrased it. */
+  return statuses.some(function(st){ return st.positive && !st.negated; }) &&
+    statuses.every(function(st){ return !(st.positive && st.negated); });
+}
 function essentialValue(key){
-  if (state.answers[key] && isQualityAnswer(state.answers[key]))
-    return state.answers[key];
+  if (key === "location") return knownLocationValue();
+  var ans = state.answers[key];
+  if (key === "logo"){
+    if (state.known.logo && /^attached/i.test(state.known.logo))
+      return state.known.logo;
+    if (isMissingLogoValue(ans) || isMissingLogoValue(state.known.logo) ||
+        isMissingLogoValue(answerRecordsText().match(/[^·]*logo[^·]*/i)?.[0] || ""))
+      return "";
+  }
+  if (ans && isQualityAnswer(ans)) return ans;
   if (state.known[key]) return state.known[key];
   return "";
 }
@@ -1383,6 +1572,7 @@ function itemAnswerRecord(it){
 }
 function itemAnswered(it){
   if (!it) return false;
+  if (it.key === "logo" && !essentialValue("logo")) return false;
   if (it.key && essentialValue(it.key)) return true;
   var rec = itemAnswerRecord(it);
   return !!rec && qualityAnswerRecords(state.answerRecords).indexOf(rec) !== -1;
@@ -1393,26 +1583,47 @@ function itemHasJunkAnswer(it){
   var rec = itemAnswerRecord(it);
   return !!rec && !itemAnswered(it);
 }
-/* v83: clarity 100 ONLY when everything is complete — no open
-   must-ask, unclear or missing item. Open must-ask caps at 94,
-   any other open unclear/missing caps at 97 (100 with questions
-   open was inflated and judges caught it). */
+/* v89 gate: clarity caps at 69 (below the 70 build gate) while ANY
+   must-missing item is open — budget / deadline / location / CTA
+   (purpose) / logo / title / pages, or any must-ask question. Other
+   open unclear/missing (incl. vague words) cap at 97. 100 ONLY when
+   nothing vague/unclear/missing is open at all. Extends the old
+   94/97 caps: must-ask open can no longer clear the gate. */
 function clarityCapForOpen(){
   var openMust = false, openAny = false;
+  var mustTopic = /budget|deadline|launch date|\bdate\b|location|address|\bmap\b|purpose|main action|\bcta\b|call to action|logo|title|business name|site name|\bpages?\b/i;
   ["unclear","missing"].forEach(function(cat){
     (state.items[cat] || []).forEach(function(i){
-      if (i.done && (itemAnswered(i) || !i.q)) return;
-      if (i.noAsk) return;
+      if (i.done && itemAnswered(i)) return;
       openAny = true;
-      if (i.priority === "must") openMust = true;
+      if (i.noAsk) return;
+      if (i.priority === "must" ||
+          mustTopic.test(String(i.key || "") + " " + String(i.text || "") +
+                         " " + String(i.q || "")))
+        openMust = true;
     });
   });
-  return openMust ? 94 : openAny ? 97 : 100;
+  if (state.analyzed && ESSENTIALS.some(function(k){
+    return !essentialValue(k);
+  })) openMust = true;
+  if (state.analyzed && !knownLocationValue()){
+    var arch = state.detectedArch || "";
+    try{
+      var sel = document.getElementById("archSel");
+      if (sel && sel.value) arch = sel.value;
+    }catch(e){}
+    var confirmedText = confirmedItems().map(function(i){ return i.text; })
+      .join(" ").toLowerCase();
+    if (/coffee|restaurant|fitness/i.test(arch) &&
+        !/location|address|google map|directions/.test(confirmedText))
+      openMust = true;
+  }
+  return openMust ? 69 : openAny ? 97 : 100;
 }
 function computeClarity(ignoreTicks){
-  var all = state.items.confirmed.concat(state.items.unclear, state.items.missing);
+  var all = confirmedItems().concat(state.items.unclear, state.items.missing);
   if (!state.analyzed || !all.length) return null;
-  var confirmedPts = 45 * Math.min(state.items.confirmed.length, 4) / 4;
+  var confirmedPts = 45 * Math.min(confirmedCount(), 4) / 4;
   var essentialScore = 0;
   ESSENTIALS.forEach(function(key){
     if (essentialValue(key)) essentialScore += 1;
@@ -1559,7 +1770,10 @@ function dedupeQuestionItems(items){
 window.__BRIEFREADY_DEDUPE_QUESTIONS__ = dedupeQuestionItems;
 function openQuestions(){
   var sorted = state.items.unclear.concat(state.items.missing)
-    .filter(function(i){ return !i.done && !i.noAsk && i.q; })
+    .filter(function(i){
+      return (!i.done || (i.key === "logo" && !essentialValue("logo"))) &&
+        !i.noAsk && i.q;
+    })
     .sort(function(a, b){
       return (a.priority === "must" ? 0 : 1) - (b.priority === "must" ? 0 : 1);
     });
@@ -1768,7 +1982,9 @@ function markAnsweredItems(){
       if (byKey.length === 1) targets = byKey;
     }
     targets.forEach(function(i){
-      i.done = true;
+      /* "No logo yet" keeps the logo question open (to-confirm). */
+      if (!(i.key === "logo" && isMissingLogoValue(r.answer)))
+        i.done = true;
       if (i.key) state.answers[i.key] = r.answer;
     });
   });
@@ -1883,7 +2099,7 @@ function saveAnswer(id){
     return;
   }
   recordAnswer(it.key || "", it.q || it.text, val);
-  it.done = true;
+  it.done = !(it.key === "logo" && isMissingLogoValue(val));
   state.approved = false;
   /* A type/style answer that names an option becomes the manual selection. */
   if (it.key === "site-type"){
@@ -2263,7 +2479,7 @@ function buildPalette(variant){
           style:Object.keys(vars).map(function(k){ return k + ":" + vars[k]; }).join(";")};
 }
 function confirmedPool(){
-  var parts = state.items.confirmed.filter(function(i){ return !i.rejected; }).map(function(i){ return i.text; });
+  var parts = confirmedItems().map(function(i){ return i.text; });
   state.items.unclear.concat(state.items.missing).forEach(function(i){
     if (!i.done || itemHasJunkAnswer(i)) return;
     /* Item text only, never the question: its options ("menu only, table
@@ -2370,6 +2586,21 @@ function validatePreviewHtml(raw){
    frames, forms, event handlers and javascript: URLs, and inject a
    restrictive CSP (default-src 'none') so nothing in the AI document
    can run, call the APIs, or exfiltrate. Styling and images still show. */
+/* Blank-iframe fallback: an inline/popup/saved frame must never sit
+   blank. Unrenderable HTML becomes a visible note in the frame
+   itself (See preview / Redesign stay where they are). */
+function fallbackPreviewHtml(){
+  return "<!doctype html><html><head><meta charset=\"utf-8\">" +
+    "<style>body{font-family:system-ui,sans-serif;margin:0;padding:28px;" +
+    "color:#1f2937;background:#f8fafc}h1{font-size:20px}p{line-height:1.6}" +
+    "</style></head><body><h1>Preview couldn’t render inline</h1>" +
+    "<p>The AI design came back blank or unreadable in this frame. " +
+    "Your verdict is unaffected — use See preview, or press Redesign " +
+    "for a fresh design.</p></body></html>";
+}
+function previewFrameSrc(html){
+  return sanitizePreviewHtml(html) || fallbackPreviewHtml();
+}
 function sanitizePreviewHtml(raw){
   var html = validatePreviewHtml(raw);
   if (!html) return null;
@@ -2468,7 +2699,7 @@ function syncInlineOutput(){
       : "No output yet.";
     return;
   }
-  var c=state.items.confirmed.length, u=state.items.unclear.length, m=state.items.missing.length;
+  var c=confirmedCount(), u=state.items.unclear.length, m=state.items.missing.length;
   var verdict = state.approved ? "Approved \u2713 ready to build"
     : score>=70 ? "Clear enough \u2014 get client approval"
     : score>=50 ? "Almost \u2014 keep asking" : "Don\u2019t start yet";
@@ -2484,8 +2715,11 @@ function syncInlineOutput(){
     if(ready){
       var sig=String(p.html).length+"|"+(p.runNo||0)+"|"+(p.editCount||0);
       if(fr.dataset.inlineSig!==sig){ fr.dataset.inlineSig=sig;
-        try{ fr.srcdoc=sanitizePreviewHtml(p.html)||""; }catch(e){} }
+        try{ fr.srcdoc=previewFrameSrc(p.html); }catch(e){
+          try{ fr.srcdoc=fallbackPreviewHtml(); }catch(e2){} } }
       pv.hidden=false;
+      if(st && !sanitizePreviewHtml(p.html))
+        st.textContent="Preview couldn’t render inline — the frame above explains; use See preview or Redesign.";
     } else pv.hidden=true;
   }
   if(see) see.hidden=!ready;
@@ -2593,7 +2827,7 @@ function renderPreviewPopup(){
     if (showThumb && frame.dataset.thumbSig !== thumbSig){
       frame.dataset.thumbSig = thumbSig;
       try{ frame.removeAttribute("loading"); }catch(e){}
-      try{ frame.srcdoc = sanitizePreviewHtml(p.html) || ""; }catch(e){}
+      try{ frame.srcdoc = previewFrameSrc(p.html); }catch(e){ try{ frame.srcdoc = fallbackPreviewHtml(); }catch(e2){} }
       thumb.classList.remove("has-thumb");
       frame.onload = function(){ try{ var t=(frame.contentDocument&&frame.contentDocument.body&&frame.contentDocument.body.innerText||"").trim(); if(t.length>20) thumb.classList.add("has-thumb"); }catch(e){ thumb.classList.add("has-thumb"); } };
     }
@@ -2908,7 +3142,8 @@ function verdictSnapshot(){
   }
   return {
     v:1,
-    items: clone(state.items),
+    items: clone({confirmed:confirmedItems(),
+                  unclear:state.items.unclear, missing:state.items.missing}),
     known: clone(state.known) || {},
     typos: clone(state.typos) || [],
     aiFlags: clone(state.aiFlags),
@@ -2985,7 +3220,10 @@ function reopenSavedBrief(entry, opts){
   clearStaleWhatsAppStatus();
   resetAnalysisToEmpty();
   state.items = {
-    confirmed: (snap.items.confirmed || []).slice(),
+    /* Legacy snapshots listed rejected rows inside Confirmed; they
+       move to state.rejected so count = listed confirmed rows. */
+    confirmed: (snap.items.confirmed || []).filter(function(i){
+      return i && !i.rejected; }),
     unclear: (snap.items.unclear || []).slice(),
     missing: (snap.items.missing || []).slice()
   };
@@ -3003,6 +3241,12 @@ function reopenSavedBrief(entry, opts){
   state.aiCriteria = snap.aiCriteria || null;
   state.focusPoints = snap.focusPoints || [];
   state.rejected = snap.rejected || [];
+  (snap.items.confirmed || []).forEach(function(i){
+    if (i && i.rejected){
+      var nm = String(i.text || "").replace(/^Rejected[^:]*:\s*/i, "").trim().toLowerCase();
+      if (nm && state.rejected.indexOf(nm) === -1) state.rejected.push(nm);
+    }
+  });
   state.answerRecords = snap.answerRecords || [];
   state.answers = snap.answers || {};
   rebuildAnswersDict();
@@ -3028,7 +3272,7 @@ function reopenSavedBrief(entry, opts){
   state.lastRescan = snap.lastRescan || null;
   state.rescanCount = snap.rescanCount || 0;
   state.originalBriefText = snap.originalBriefText || entry.prompt || "";
-  state.briefText = snap.briefText || state.originalBriefText;
+  state.briefText = state.originalBriefText || snap.briefText || "";
   state.aiBrief = snap.aiBrief || null;
   state.aiUsed = true; state.deepUsed = true;
   state.analyzed = true;
@@ -3328,7 +3572,7 @@ function renderSavedBriefs(entriesOpt){
      and scaled down; srcdoc is set as a property, never interpolated. */
   Array.prototype.forEach.call(box.querySelectorAll("[data-saved-thumb]"),
     function(frame){
-      frame.srcdoc = sanitized[Number(frame.dataset.savedThumb)] || "";
+      frame.srcdoc = sanitized[Number(frame.dataset.savedThumb)] || fallbackPreviewHtml();
     });
   Array.prototype.forEach.call(box.querySelectorAll("[data-saved-see]"),
     function(btn){
@@ -3608,7 +3852,8 @@ function previewBriefPayload(prepared){
     pages: String((state.known && state.known.pages) || "")
       .split(/[,\u00b7|]/).map(function(x){ return x.trim(); })
       .filter(Boolean),
-    confirmed: texts(state.items.confirmed),
+    confirmed: texts(confirmedItems()),
+    confirmedCount: confirmedCount(),
     unclear: texts(state.items.unclear),
     missing: texts(state.items.missing),
     rejectedFeatures: state.rejected || [],
@@ -3985,7 +4230,7 @@ function renderFocus(){
 
 function renderCats(){
   $("cats").innerHTML = CATS.map(function(c){
-    var items = state.items[c.id];
+    var items = c.id === "confirmed" ? confirmedItems() : state.items[c.id];
     var catOpen = (window.__BRIEFREADY_CAT_OPEN__ || {})[c.id] ||
       items.some(function(it){ return state.editingId === it.id; });
     return '<details class="cat cat-' + c.id + '" data-cat-details="' + c.id + '"' + (catOpen ? ' open' : '') + '><summary><h3><span class="sym" aria-hidden="true">' + c.sym + '</span>' + c.title +
@@ -4464,8 +4709,7 @@ function designPointOuts(arch, variant){
     pages = bpPages(d);
   }catch(e){ /* point-outs still print from state alone */ }
   var focus = state.focusPoints || [];
-  var confirmedText = state.items.confirmed
-    .filter(function(i){ return !i.rejected; })
+  var confirmedText = confirmedItems()
     .map(function(i){ return i.text; }).join(" · ");
   var scanText = ((state.briefText || "") + " " + confirmedText).toLowerCase();
   var marqueeAsked = (typeof promptWantsRolling === "function" &&
@@ -4693,7 +4937,9 @@ function buildCorrected(arch, variant){
   lines.push("");
   if ((state.clientName || "").trim())
     lines.push("Client / project: " + state.clientName.trim() + " (label added by you in BriefReady).");
-  lines.push("Build a website for " + blank("title", "Title") + " — logo: " + blank("logo", "Logo") + ".");
+  lines.push("Build a website for " + blank("title", "Title") + " — logo: " +
+    (essentialValue("logo") ? blank("logo", "Logo")
+      : "[Logo: ?] — no logo yet / to confirm, use a labelled placeholder") + ".");
   lines.push((state.answers["site-type"] ? "Site type (confirmed by client): "
     : state.manualType ? "Site type (chosen by you): "
     : "Detected site type (please confirm, not assumed): ") + arch + ".");
@@ -4713,11 +4959,14 @@ function buildCorrected(arch, variant){
     : "Colours: [Colours: ?] — not confirmed, do not assume a palette.");
   lines.push("Purpose: " + blank("purpose", "Purpose"));
   lines.push("Pages: " + blank("pages", "Pages") + " · Deadline: " + blank("date", "Date") + " · Budget: " + blank("budget", "Budget"));
+  var locVal = knownLocationValue();
+  if (locVal) lines.push("Location: " + locVal + ".");
+  else if (/coffee|restaurant|fitness/i.test(arch))
+    lines.push("Location: [Location: ?] — to confirm before building.");
   lines.push("");
   lines.push("Confirmed requirements (client actually said these):");
-  if (state.items.confirmed.length)
-    sanitizeColourItems(state.items.confirmed.slice())
-      .filter(function(i){ return !i.rejected; })
+  if (confirmedItems().length)
+    confirmedItems()
       .forEach(function(i){ lines.push("- " + i.text.replace(/^Include: /,"")); });
   else lines.push("- (nothing confirmed yet)");
   if ((state.focusPoints || []).length){
@@ -4751,6 +5000,18 @@ function buildCorrected(arch, variant){
   }
   var answeredRecords = qualityAnswerRecords(state.answerRecords).filter(function(r){
     return ESSENTIALS.indexOf(r.key) === -1 && r.key !== "site-type" && r.key !== "style";
+  });
+  /* Answers that live only in the answers dict (client-approval
+     import, location/hours/reservation keys) still belong in the
+     prompt — location included, never dropped. */
+  Object.keys(state.answers || {}).forEach(function(k){
+    var v = String(state.answers[k] || "").trim();
+    if (!v || !isQualityAnswer(v)) return;
+    if (ESSENTIALS.indexOf(k) !== -1 || k === "site-type" || k === "style")
+      return;
+    if (answeredRecords.some(function(r){
+      return r.key === k || String(r.answer).trim() === v; })) return;
+    answeredRecords.push({key:k, q:humanizeKey(k), answer:v});
   });
   if (answeredRecords.length){
     lines.push("");
@@ -4960,7 +5221,8 @@ function handoffData(){
     sectionOrder:canonicalSectionOrder(),
     siteType:av.arch || "", styleDirection:av.variant || "",
     known:state.known || {},
-    confirmed:state.items.confirmed.map(handoffItem),
+    confirmed:confirmedItems().map(handoffItem),
+    confirmedCount:confirmedCount(),
     unclear:state.items.unclear.map(handoffItem),
     missing:state.items.missing.map(handoffItem),
     focusPoints:(state.focusPoints || []).map(function(f){
@@ -5270,7 +5532,7 @@ function bpSections(d){
    read this exact list, so what the client approves is what gets built. */
 function canonicalSections(d){
   try{
-    return bpSections(d || {confirmed:state.items.confirmed.map(handoffItem)});
+    return bpSections(d || {confirmed:confirmedItems().map(handoffItem)});
   }catch(e){ return []; }
 }
 function canonicalSectionOrder(d){
@@ -7693,7 +7955,8 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   hideNewEntryPopup(true);
   renderSuggestions();
   state.manualType = false; state.manualStyle = false;
-  state.briefText = text;
+  state.briefText = isRescan
+    ? (state.originalBriefText || text) : text;
   state.analyzed = true;
   document.body.classList.add("has-debrief");
   state.analysisError = "";
@@ -7770,6 +8033,12 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   var rejectedRaw = b.rejected_features || b.rejected || b.do_not_include || [];
   (Array.isArray(rejectedRaw) ? rejectedRaw : []).map(deepItem).filter(Boolean)
     .forEach(function(i){ noteRejected(i.text); });
+  /* v89 negation guard: a feature positively stated before
+     lekin/but (menu/prices dikhao) is never rejected because a
+     later clause negates a different feature (online ordering). */
+  rejected = rejected.filter(function(r){
+    return !isFalseRejectedClaim(r, evidenceText);
+  });
   state.rejected = rejected;
   function isRejectedName(name){
     var n = String(name || "").toLowerCase();
@@ -7798,7 +8067,14 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   var budgetVal = budget.value || (typeof b.budget === "string" ? b.budget : "");
   if (budgetVal && evidenceValid(budgetVal, evidenceText))
     state.known.budget = String(budgetVal).trim();
-  if (b.content && b.content.logoProvided && /\blogo\b/i.test(text))
+  if (biz.location && (evidenceValid(biz.evidence, evidenceText) ||
+      evidenceValid(biz.location, evidenceText)))
+    state.known.location = String(biz.location).trim();
+  if (!state.known.location && knownLocationValue())
+    state.known.location = knownLocationValue();
+  if (b.content && b.content.logoProvided && /\blogo\b/i.test(text) &&
+      !isMissingLogoValue(answerRecordsText().match(/[^·]*logo[^·]*/i)?.[0] || "") &&
+      !/\b(no|not|nahi|nahin)\b[^.!?]{0,24}\blogo\b|\blogo\b[^.!?]{0,24}\b(nahi|nahin|yet|later|baad)\b/i.test(evidenceText))
     state.known.logo = "mentioned in brief";
   var attachedLogo = attachedImagesChoice().logo;
   if (attachedLogo)
@@ -7873,6 +8149,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   state.typos = aiTypos;
   (Array.isArray(b.contradictions) ? b.contradictions : []).map(deepItem).filter(Boolean)
     .forEach(function(it, i){
+      if (it.text && isFalseContradictionClaim(it.text, evidenceText)) return;
       if (it.text) add(unclear, "Contradiction to resolve: " + it.text, quoted(it),
         {key:"contradiction-ai-" + i, priority:"must",
          q:it.q || ("Your message pulls both ways here: " + it.text + ". Which wins?")});
@@ -7893,10 +8170,18 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
     var q = it.q || it.text;
     if (q) add(missing, q, "", {key:essentialKey(it.key), priority:it.priority || "should", q:q});
   });
-  rejected.forEach(function(r){
-    add(confirmed, "Rejected — do NOT include: " + r, quoteAround(text, r),
-      {key:"rejected-" + r, rejected:true, noAsk:true});
-  });
+  /* Rejected features are NOT confirmed rows (count reconciliation):
+     they stay in state.rejected and print in the prompt / client
+     payload as do-not-include, separate from confirmed scope. */
+  var menuStatus = featureMentionStatus("menu", evidenceText);
+  if (menuStatus.positive && !menuStatus.negated &&
+      !confirmed.some(function(i){ return /\bmenu\b/i.test(i.text); })){
+    var pricesStatus = featureMentionStatus("prices", evidenceText);
+    add(confirmed,
+      "Include: Menu" + (pricesStatus.positive && !pricesStatus.negated
+        ? " with prices" : ""),
+      quoteAround(evidenceText, "menu"));
+  }
   if (b.audience && b.audience.who && evidenceValid(b.audience.evidence, evidenceText))
     add(confirmed, "Audience: " + b.audience.who, "“" + b.audience.evidence + "”", {key:"audience"});
   var design = b.design || {};
@@ -8007,6 +8292,17 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
           /what should that look like|reference site/i.test(it.q || ""))
         it.q = "By what exact date do you need this live? Urgency words tell us it is urgent, not when.";
     });
+  });
+  unclear = unclear.filter(function(it){
+    var probe = String(it.text || "") + " " + String(it.q || "");
+    if (isFalseContradictionClaim(probe, evidenceText)) return false;
+    if (/rejected|do not include|nahi chahiye|not wanted/i.test(probe) &&
+        FEATURE_ALIASES.some(function(pair){
+          return pair[1].some(function(a){
+            return probe.toLowerCase().indexOf(a) !== -1; }) &&
+            isFalseRejectedClaim(pair[0], evidenceText);
+        })) return false;
+    return true;
   });
   confirmed = sanitizeColourItems(confirmed);
   var splitFix = sanitizeStyleSplit(

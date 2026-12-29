@@ -2994,3 +2994,159 @@ ul.items .edit-btn{min-height:28px;padding:.1rem .35rem;font-size:.78rem}
 .pp-thumb::after{content:"Preview ready — tap See preview";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800;font-size:.95rem;text-align:center;padding:12px;pointer-events:none}
 .pp-thumb iframe{position:relative;z-index:1;background:transparent}
 .pp-thumb.has-thumb::after{display:none}
+
+/* ===== v89 UI fixes ===== */
+/* BLUF: section number + name bold, number readable */
+h2::before{font-size:1rem;font-weight:900;letter-spacing:.06em;margin-bottom:10px}
+.block-head h2{font-weight:900}
+
+/* 4: client approve — solid gradient, white text, BOTH themes.
+   (button:hover was repainting it near-white under white text.) */
+.ca-approve-btn,.ca-approve-btn:hover,.ca-approve-btn:focus-visible{
+  background:linear-gradient(92deg,#6e24e9 0%,#b91c7d 55%,#d6336c 100%)!important;
+  color:#ffffff!important;border:0!important}
+.ca-approve-btn:hover{filter:brightness(1.08)}
+.ca-approve-btn:disabled{background:#e6e0f2!important;color:#4c4368!important;
+  opacity:1;box-shadow:none;filter:none}
+:root[data-theme="dark"] .ca-approve-btn:disabled,
+:root[data-theme="system"] .ca-approve-btn:disabled{
+  background:#3d2b66!important;color:#e9e2ff!important}
+.ca-pill-copy,.ca-pill-copy:hover{
+  background:linear-gradient(92deg,#6e24e9,#b91c7d 55%,#d6336c)!important;
+  color:#fff!important;border-color:transparent!important}
+.ca-pill-wa,.ca-pill-wa:hover{background:#25d366!important;color:#0b2e1a!important;
+  border-color:#1da851!important}
+/* WhatsApp share: a real pill button in the approval row */
+.wa-share-btn{display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;padding:.55rem 1.15rem;border-radius:999px;
+  background:#25d366;color:#0b2e1a!important;border:1.5px solid #1da851;
+  font-weight:800;text-decoration:none;white-space:nowrap}
+.wa-share-btn:hover{background:#1ebe5b;color:#06240f!important}
+.wa-share-btn[hidden]{display:none!important}
+/* client summary: compact preview / scope / not-included */
+.ca-preview-scope{border:1px solid var(--line);border-radius:16px;
+  padding:12px 14px;margin:0 0 8px;background:var(--surface);
+  display:grid;gap:9px}
+.ca-preview-scope p{margin:0;display:grid;gap:1px;font-size:.9rem;line-height:1.4}
+.ca-preview-scope b{font-weight:900}
+.ca-preview-scope span{color:var(--muted);overflow-wrap:anywhere}
+
+/* 6: legend chips solid in both themes (vague/abusive readable) */
+.xray-legend{gap:7px}
+.xray-legend span{padding:3px 11px;border-radius:999px;font-weight:800;
+  letter-spacing:.1em;border:1px solid transparent}
+.xray-legend .lg-v{background:#f59e0b;color:#2a1800;box-shadow:none}
+.xray-legend .lg-a{background:#be123c;color:#ffffff;box-shadow:none;
+  text-decoration:line-through;text-decoration-thickness:2px}
+.xray-legend .lg-t{background:var(--surface);color:var(--ink);
+  border-color:var(--line)}
+.xray-legend .lg-c{background:#15803d;color:#ffffff;box-shadow:none}
+#xrayText .xw.x-vague{background:#f59e0b;color:#2a1800;box-shadow:none;
+  padding:0 4px;border-radius:6px}
+#xrayText .xw.x-abusive{background:#be123c;color:#ffffff;box-shadow:none;
+  padding:0 4px;border-radius:6px}
+/* preview popup: smaller, capped, collapsible — never sprawls over
+   the verdict/questions; compact hides thumb+edit too */
+.preview-popup{width:min(320px,calc(100vw - 24px));
+  max-height:min(52dvh,540px);padding:16px 18px 14px}
+.preview-popup .pp-title{font-size:1.2rem}
+.preview-popup .pp-sub{display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.preview-popup .pp-thumb{height:104px}
+.preview-popup.is-compact{max-height:34dvh}
+.preview-popup.is-compact .pp-thumb,
+.preview-popup.is-compact .pp-sub,
+.preview-popup.is-compact .pp-meta,
+.preview-popup.is-compact .pp-edit{display:none!important}
+.preview-popup.is-compact:hover .pp-sub,
+.preview-popup.is-compact:hover .pp-meta,
+.preview-popup.is-compact:hover .pp-edit{display:none!important}
+.pp-collapse{position:absolute;top:8px;right:48px;min-height:36px;
+  padding:.3rem .8rem;border-radius:999px;font-size:.82rem;font-weight:800;
+  background:var(--bg-subtle);color:var(--ink);border:1px solid var(--line)}
+.pp-collapse:hover{background:var(--surface);color:var(--ink)}
+.preview-popup .pp-eyebrow{margin-right:132px}
+@media(max-width:560px){.preview-popup{max-height:42dvh}
+  .preview-popup.is-compact{max-height:30dvh}}
+
+/* 7a: intro right side — compact example verdict card.
+   Headline/button unchanged; card only on wide screens. */
+.intro-verdict{display:none}
+@media(min-width:1024px){
+  .intro-main{position:relative;padding-right:clamp(360px,32vw,430px)!important}
+  .intro-verdict{display:block;position:absolute;right:clamp(20px,5vw,48px);
+    top:50%;transform:translateY(-50%);width:300px;box-sizing:border-box;
+    background:var(--surface);border:1px solid var(--line);border-radius:22px;
+    padding:20px 22px;box-shadow:var(--shadow)}
+  .iv-eyebrow{margin:0 0 6px;font:700 .7rem "IBM Plex Mono",monospace;
+    letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .iv-score{margin:0;line-height:1}
+  .iv-score b{font-size:3.2rem;font-weight:900;letter-spacing:-.03em}
+  .iv-score span{color:var(--muted);font-weight:700;margin-left:6px}
+  .iv-gate{margin:8px 0 14px;font-size:.95rem}
+  .iv-rows{list-style:none;margin:0;padding:12px 0;border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);display:grid;gap:8px;font-weight:650}
+  .iv-rows li{display:flex;align-items:center;gap:10px}
+  .iv-rows i{width:11px;height:11px;border-radius:50%;flex:none}
+  .iv-rows .d-c{background:#16a34a}.iv-rows .d-u{background:#f59e0b}
+  .iv-rows .d-m{background:#e11d63}
+  .iv-rows b{margin-left:auto;font-weight:900;font-size:1.05rem}
+  .iv-quote{margin:12px 0 0;color:var(--muted);font-size:.9rem;line-height:1.45}
+}
+@media(min-width:1024px) and (max-height:680px){.intro-verdict{display:none}
+  .intro-main{padding-right:clamp(20px,5vw,48px)!important}}
+/* 7b: feature cards — middle blank shrunk (85% box + Live now once kept) */
+.next-list>li{padding:20px 24px!important;margin-bottom:12px}
+.next-icon{width:68px;height:68px;border-radius:20px}
+.next-icon svg{width:34px;height:34px}
+.next-copy h3{margin:0}
+.next-flow{margin-top:12px}.next-chips{margin-top:9px}
+.mock-phone,.mock-chat,.mock-diff{padding:13px 14px}
+.mp-link{margin:8px 0}.mp-answer{margin-bottom:9px}
+.mp-approve{padding:8px 12px}.mp-clarity{margin-top:9px}
+.mock-chat{gap:8px}.md-head{margin-bottom:9px}
+.md-row{padding:7px 10px;margin-bottom:7px}
+/* 7c: output empty panel shrinks; duplicate status/actions hidden */
+.inline-out:has(.io-empty){padding:16px 20px!important}
+.io-empty{margin:2px 0;font-size:.95rem}
+.inline-out:has(.io-empty) #inlineStatus,
+.inline-out:has(.io-empty) .io-actions{display:none}
+/* 7d: loading skeleton steps */
+.a-skeleton{list-style:none;margin:20px 0 14px;padding:0;
+  width:min(420px,84vw);display:grid;gap:10px;text-align:left}
+.a-skeleton li{display:grid;grid-template-columns:28px minmax(0,1fr);
+  gap:4px 10px;align-items:center;font-weight:700;font-size:.95rem}
+.a-skeleton li b{width:28px;height:28px;border-radius:50%;display:grid;
+  place-items:center;background:var(--grad);color:#fff;font-size:.82rem}
+.a-skeleton li i{grid-column:2;height:8px;border-radius:99px;
+  background:linear-gradient(90deg,var(--bg-subtle) 25%,var(--line) 50%,
+    var(--bg-subtle) 75%);background-size:200% 100%;
+  animation:aSkeleton 1.3s ease-in-out infinite}
+.a-skeleton li:nth-child(2) i{width:78%}
+.a-skeleton li:nth-child(3) i{width:58%}
+@keyframes aSkeleton{from{background-position:180% 0}to{background-position:-20% 0}}
+@media (prefers-reduced-motion:reduce){.a-skeleton li i{animation:none}}
+@media(max-height:680px){.a-skeleton{gap:7px;margin:12px 0 8px}
+  .analysing .a-title{font-size:clamp(1.9rem,6vw,2.8rem)}}
+
+/* 8: docs — one compact section before the footer */
+.docs{padding-top:36px!important}
+.docs .block-head{margin-bottom:16px}
+.docs-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.docs-card{border:1px solid var(--line);border-radius:20px;
+  background:var(--surface);padding:18px 20px}
+.docs-card h3{margin:0 0 8px;font-size:1.18rem;font-weight:900;line-height:1.2}
+.docs-card h3 b{font-size:1.5rem}
+.docs-card p{margin:0;color:var(--muted);line-height:1.55;font-size:.95rem}
+.docs-card p b{color:var(--ink)}
+@media(max-width:820px){.docs-grid{grid-template-columns:1fr}}
+/* docs added a content row: rail spans it, no blank rows below footer */
+@media(min-width:1024px){main.wrap>.flow-rail{grid-row:1/span 8}}
+
+/* obvious dropdown chevron */
+details.cat>summary{cursor:pointer;list-style:none}
+details.cat>summary::-webkit-details-marker{display:none}
+details.cat .cat-chevron{flex:none;width:42px;height:42px;margin-left:14px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:900;line-height:1;color:#fff;background:var(--grad,linear-gradient(135deg,#7c3aed,#ec4899));box-shadow:0 6px 18px rgba(124,58,237,.35);transition:transform .25s ease,box-shadow .25s ease}
+details.cat>summary:hover .cat-chevron{transform:scale(1.1);box-shadow:0 8px 22px rgba(124,58,237,.5)}
+details.cat[open] .cat-chevron{transform:rotate(90deg)}
+details.cat[open]>summary:hover .cat-chevron{transform:rotate(90deg) scale(1.1)}
