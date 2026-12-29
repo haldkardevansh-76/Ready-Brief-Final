@@ -2443,13 +2443,13 @@ function syncPreviewVisibility(){
    stays only as a secondary notice. */
 function collapseSamples(){
   var panel=$("samplesPanel"), btn=$("samplesToggle");
-  if(panel) panel.hidden=true;
+  if(panel){ panel.hidden=true; panel.style.display="none"; }
   if(btn){ btn.setAttribute("aria-expanded","false");
     btn.textContent="\u25b8 Sample prompts (6) \u2014 try one"; }
 }
 function expandSamples(){
   var panel=$("samplesPanel"), btn=$("samplesToggle");
-  if(panel) panel.hidden=false;
+  if(panel){ panel.hidden=false; panel.style.display="block"; }
   if(btn){ btn.setAttribute("aria-expanded","true");
     btn.textContent="\u25be Sample prompts (6) \u2014 pick one"; }
 }
