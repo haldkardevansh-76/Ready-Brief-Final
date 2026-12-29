@@ -769,7 +769,7 @@ function renderSuggestions(){
   var note = $("sugNote");
   if (note) note.textContent = addedCount
     ? addedCount + " suggestion" + (addedCount === 1 ? "" : "s") +
-      " in the blueprint & handoff ✓ — download them from The clean prompt below."
+      " in the blueprint & handoff ✓ — download them below."
     : "";
   syncSugSelectAll();
   syncSuggestionsVisibility();
@@ -1086,6 +1086,7 @@ function renderDemos(){
         status.innerHTML = "<b>Sample loaded.</b> Check/edit the prompt, " +
           "then click <b>Debrief with AI</b> when you’re ready.";
       }
+      if (typeof collapseSamples === "function") collapseSamples();
       briefBox.focus();
       try{ briefBox.setSelectionRange(briefBox.value.length, briefBox.value.length); }catch(e){}
       toast("Sample loaded — check/edit it, then click Debrief. No AI call yet.");
@@ -1099,6 +1100,19 @@ function renderDemos(){
     });
   });
 }
+
+/* v85: sample toggle + inline see wiring */
+(function(){
+  var t=$("samplesToggle");
+  if(t) t.addEventListener("click",function(){
+    var panel=$("samplesPanel");
+    if(panel && panel.hidden) expandSamples(); else collapseSamples();
+  });
+  var see=$("inlineSeeBtn");
+  if(see) see.addEventListener("click",function(){
+    if(typeof openPreviewInNewTab==="function") openPreviewInNewTab();
+  });
+})();
 
 /* ============ 7. Smart analyze: archetype + variant detection ============ */
 function hasTerm(lowText, term){
@@ -2424,10 +2438,68 @@ function previewPopupKey(){
 function syncPreviewVisibility(){
   return !!(state.analyzed && state.briefText && state.briefText.trim());
 }
+/* v85 judge-front: output in front, not popup/bottom. The inline
+   panel (freed sample space) mirrors verdict + preview; the popup
+   stays only as a secondary notice. */
+function collapseSamples(){
+  var panel=$("samplesPanel"), btn=$("samplesToggle");
+  if(panel) panel.hidden=true;
+  if(btn){ btn.setAttribute("aria-expanded","false");
+    btn.textContent="\u25b8 Sample prompts (6) \u2014 try one"; }
+}
+function expandSamples(){
+  var panel=$("samplesPanel"), btn=$("samplesToggle");
+  if(panel) panel.hidden=false;
+  if(btn){ btn.setAttribute("aria-expanded","true");
+    btn.textContent="\u25be Sample prompts (6) \u2014 pick one"; }
+}
+function syncInlineOutput(){
+  var box=$("inlineVerdict"); if(!box) return;
+  var p=(typeof previewState==="function")?previewState():{status:"idle"};
+  var score=(typeof state!=="undefined")?state.clarity:null;
+  var see=$("inlineSeeBtn"), vl=$("inlineVerdictLink"), al=$("inlineAskLink"),
+      st=$("inlineStatus"), pv=$("inlinePreview"), fr=$("inlinePreviewFrame");
+  if(typeof state==="undefined" || !state.analyzed || score===null || score===undefined){
+    box.innerHTML='<p class="io-empty"><b>Nothing yet.</b><br>Paste a brief (or try a sample), click <b>Debrief with AI</b> \u2014 clarity, confirmed / unclear / missing and the design preview appear in this box.</p>';
+    if(pv) pv.hidden=true; if(see) see.hidden=true;
+    if(vl) vl.hidden=true; if(al) al.hidden=true;
+    if(st) st.textContent = p.status==="loading"
+      ? "Working\u2026 AI is reading the brief (~30\u201360s)."
+      : "No output yet.";
+    return;
+  }
+  var c=state.items.confirmed.length, u=state.items.unclear.length, m=state.items.missing.length;
+  var verdict = state.approved ? "Approved \u2713 ready to build"
+    : score>=70 ? "Clear enough \u2014 get client approval"
+    : score>=50 ? "Almost \u2014 keep asking" : "Don\u2019t start yet";
+  box.innerHTML='<p class="io-score"><b>'+score+'</b><span>/100 clarity</span></p>'
+    +'<p class="io-verdict">'+verdict+'</p>'
+    +'<p class="io-counts"><span class="io-c">\u2713 '+c+' confirmed</span>'
+    +'<span class="io-u">? '+u+' unclear</span>'
+    +'<span class="io-m">\u2715 '+m+' missing</span></p>'
+    +'<p class="io-gate">'+(score>=70?"Gate 70 passed.":"Gate 70 not passed \u2014 ask the client first.")+'</p>';
+  if(vl) vl.hidden=false; if(al) al.hidden=false;
+  var ready=p.status==="ready" && !!p.html;
+  if(pv && fr){
+    if(ready){
+      var sig=String(p.html).length+"|"+(p.runNo||0)+"|"+(p.editCount||0);
+      if(fr.dataset.inlineSig!==sig){ fr.dataset.inlineSig=sig;
+        try{ fr.srcdoc=sanitizePreviewHtml(p.html)||""; }catch(e){} }
+      pv.hidden=false;
+    } else pv.hidden=true;
+  }
+  if(see) see.hidden=!ready;
+  if(st) st.textContent =
+    p.status==="loading" ? "Verdict ready. AI is designing the preview\u2026 (~30\u201360s, stays here)"
+    : ready ? "Preview ready \u2014 above, or open it full-size in a new tab."
+    : p.status==="error" ? "Preview didn\u2019t come back \u2014 verdict above is unaffected. Retry from the popup."
+    : "Verdict ready.";
+}
 function renderPreviewPopup(){
   var pop = $("previewPopup");
   if (!pop) return;
   var p = previewState();
+  if (typeof syncInlineOutput === "function") syncInlineOutput();
   var active = syncPreviewVisibility() &&
     (p.status === "loading" || p.status === "ready" || p.status === "error");
   if (!active){
@@ -2988,6 +3060,16 @@ function reopenSavedBrief(entry, opts){
     try{ window.__BRIEFREADY_RESTORE_APPROVAL__(state.verdictId,
       snap.approvalRecord || null, snap.approvalBaseline || null,
       state.approved); }catch(e){}
+  else
+    /* v84: auto-restore on reload runs in script.js BEFORE
+       final-features.js defines the approval restore — queue it so
+       final-features applies THIS verdict's approval on init.
+       Without this, reload restored the verdict but not approval. */
+    window.__BRIEFREADY_PENDING_APPROVAL_RESTORE__ = {
+      verdictId: state.verdictId,
+      record: snap.approvalRecord || null,
+      baseline: snap.approvalBaseline || null,
+      approved: state.approved };
   renderXray();
   renderCats();
   renderSuggestions();
@@ -3073,14 +3155,22 @@ function restoreLastVerdictOnLoad(){
     if (window.__BRIEFREADY_BRIEF_TOUCHED__) return false;
     if (state.analyzed) return false;
     var raw = localStorage.getItem(LAST_VERDICT_KEY);
-    if (!raw) return false;
-    var marker = JSON.parse(raw);
-    if (!marker || !marker.prompt) return false;
-    var entry = loadSavedBriefs().filter(function(e){
-      return e.snapshot && e.prompt === marker.prompt &&
-        (!marker.verdictId || !e.snapshot.verdictId ||
-         e.snapshot.verdictId === marker.verdictId);
-    })[0];
+    var marker = raw ? JSON.parse(raw) : null;
+    if (marker && marker.cleared) return false;
+    var entry;
+    if (marker && marker.prompt){
+      entry = loadSavedBriefs().filter(function(e){
+        return e.snapshot && e.prompt === marker.prompt &&
+          (!marker.verdictId || !e.snapshot.verdictId ||
+           e.snapshot.verdictId === marker.verdictId);
+      })[0];
+    } else if (!raw){
+      /* v84 fallback: verdict saved before the marker existed
+         (pre-v83) — restore the most recent saved verdict.
+         Clear everything writes a cleared marker, so this can
+         never resurrect a cleared session. */
+      entry = loadSavedBriefs().filter(function(e){ return e.snapshot; })[0];
+    }
     if (!entry) return false;
     var ok = reopenSavedBrief(entry, {quiet:true});
     if (ok && $("brief")) $("brief").value = "";
@@ -3831,7 +3921,7 @@ function renderCriteria(){
   if (!grid) return;
   if (!state.analyzed){
     grid.innerHTML = "";
-    if (sum) sum.textContent = "Checked against the client's own words.";
+    if (sum) sum.textContent = "";
     renderFocus(); return;
   }
   if (state.aiCriteria && state.aiCriteria.length){
@@ -3851,10 +3941,7 @@ function renderCriteria(){
       aiRows = aiRows.concat([{status:"pass", label:"Colours / style",
         evidence:"\u201c" + proofNow + "\u201d"}]);
     var aiPass = aiRows.filter(function(r){ return r.status === "pass"; }).length;
-    if (sum) sum.textContent = "AI checked: " + aiPass + " of " + aiRows.length +
-      " criteria stated" +
-      (aiPass === aiRows.length ? " — valid, buildable prompt ✓"
-                                : " — gaps become Ask questions.");
+    if (sum) sum.textContent = "";
     grid.innerHTML = aiRows.map(function(r){
       var mark = r.status === "pass" ? "✓" : r.status === "partial" ? "◐" : "!";
       var st = r.status === "pass" ? "met" : r.status === "partial" ? "partly" : "missing";
@@ -3872,7 +3959,7 @@ function renderFocus(){
   var el = $("focusList");
   if (!el) return;
   if (!state.analyzed){
-    el.innerHTML = '<p class="focus-empty">Debrief to see focus points.</p>';
+    el.innerHTML = '<p class="focus-empty">Debrief first.</p>';
     return;
   }
   /* Re-derive effect text so attaching an image updates the wording. */
@@ -3897,8 +3984,10 @@ function renderFocus(){
 function renderCats(){
   $("cats").innerHTML = CATS.map(function(c){
     var items = state.items[c.id];
-    return '<div class="cat cat-' + c.id + '"><h3><span class="sym" aria-hidden="true">' + c.sym + '</span>' + c.title +
-      '<span class="count" aria-label="' + items.length + (items.length === 1 ? ' item' : ' items') + '">' + items.length + '</span></h3>' +
+    var catOpen = (window.__BRIEFREADY_CAT_OPEN__ || {})[c.id] ||
+      items.some(function(it){ return state.editingId === it.id; });
+    return '<details class="cat cat-' + c.id + '" data-cat-details="' + c.id + '"' + (catOpen ? ' open' : '') + '><summary><h3><span class="sym" aria-hidden="true">' + c.sym + '</span>' + c.title +
+      '<span class="count" aria-label="' + items.length + (items.length === 1 ? ' item' : ' items') + '">' + items.length + '</span><span class="cat-chevron" aria-hidden="true">▸</span></h3></summary>' +
       '<p class="hint"><span class="hint-text">' + c.hint + '</span>' +
       '<span class="hint-actions">' +
       '<button type="button" class="cat-tick" data-tick-cat="' + c.id + '"' +
@@ -3928,8 +4017,14 @@ function renderCats(){
               '<button type="button" class="edit-btn" data-edit="' + it.id + '" aria-label="Edit: ' + esc(it.text) + '" title="Edit this item">✎</button>') +
           '</li>';
       }).join("") : '<li class="empty">Nothing here yet.</li>') +
-      '</ul></div>';
+      '</ul></details>';
   }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cat-details]"), function(det){
+    det.addEventListener("toggle", function(){
+      window.__BRIEFREADY_CAT_OPEN__ = window.__BRIEFREADY_CAT_OPEN__ || {};
+      window.__BRIEFREADY_CAT_OPEN__[det.dataset.catDetails] = det.open;
+    });
+  });
   wireDrag();
   Array.prototype.forEach.call(document.querySelectorAll('#cats input[type="checkbox"]'), function(cb){
     cb.addEventListener("change", function(){
@@ -4059,6 +4154,7 @@ function updateScore(){
         ? "Clarity " + score + "/100 — send the client approval link below; their signed return link is the approval."
         : "Clarity " + score + "/100 — send the approval link now so the client answers; final approval still needs " + BUILD_GATE + "/100. No clarity, no build.";
   }
+  if (typeof syncInlineOutput === "function") syncInlineOutput();
   var unlocked = exportUnlocked();
   $("copyPlain").disabled = !unlocked;
   $("copyMd").disabled = !unlocked;
@@ -5058,7 +5154,7 @@ function handoffReadme(d){
   lines.push("                    suggested. Import it and build on it.");
   lines.push("brief.md            Confirmed / unclear / missing with evidence,");
   lines.push("                    focus points, questions and answers.");
-  lines.push("corrected-prompt.md The clean prompt — hand this to whoever");
+  lines.push("corrected-prompt.md Ready-to-use prompt — hand this to whoever");
   lines.push("                    (or whatever AI tool) builds the site.");
   lines.push("                    It now includes design point-outs: layout");
   lines.push("                    architecture, nav/hero style, sections in");
@@ -7916,10 +8012,7 @@ function applyAiBrief(data, text, runSeed, runNo, imageChoice, opts){
   confirmed = splitFix.confirmed; unclear = splitFix.unclear;
   missing = splitFix.missing;
   state.items = {confirmed:confirmed, unclear:unclear, missing:missing};
-  $("detectNote").textContent = "Run #" + runNo + " · " +
-    (state.detectedArch || "type not named — pick above") +
-    " · style " + layout.variant + " (suggestion, confirm)" +
-    ($("archSel").value || $("varSel").value ? " · manual override on" : "");
+  $("detectNote").textContent = "";
   if (isRescan){
     markAnsweredItems();
     state.scannedAnswersKey = answerRecordsKey(state.answerRecords);
@@ -8281,10 +8374,10 @@ function startAiDebrief(text, runId, opts){
     attachmentNames
       ? "Sending the prompt + attached " + attachmentNames +
         " to AI for a fresh reading…"
-      : "Sending the prompt to AI for a fresh reading…",
-    "AI is reading the messy message, word by word…",
-    "Sorting confirmed · unclear · missing, with evidence…",
-    "Checking valid-prompt criteria and focus points… then AI designs the preview"
+      : "Sending to AI…",
+    "Reading word by word…",
+    "Sorting confirmed · unclear · missing…",
+    "Checking completeness… then designing preview"
   ];
   var dots = box.querySelectorAll(".a-dots i");
   clearAnalyseTimers();
@@ -8396,7 +8489,7 @@ function startAiDebrief(text, runId, opts){
         return retryWait(n === 1 ? 1500 : 3000).then(function(){
           if (runId !== analyseRunId) return {cancelled:true};
           analyseRetrying = false;
-          step.textContent = "AI is reading the messy message, word by word…";
+          step.textContent = "Reading word by word…";
           return attemptAnalyse(n + 1);
         });
       }
@@ -8549,7 +8642,9 @@ function clearPromptOnly(){
 }
 function clearEverything(){
   window.__BRIEFREADY_BRIEF_TOUCHED__ = true;
-  try{ localStorage.removeItem("briefready-last-verdict-v1"); }catch(e){}
+  try{ localStorage.setItem("briefready-last-verdict-v1",
+    JSON.stringify({cleared:true, at:new Date().toISOString()})); }catch(e){}
+  window.__BRIEFREADY_PENDING_APPROVAL_RESTORE__ = null;
   /* final-features owns voice/mic/recorder + approval/scope/intake
      session state; clearSessionEntriesOnLoad owns the rest. Both
      cancel in-flight runs so nothing lands after the clear. */
@@ -8643,7 +8738,8 @@ document.addEventListener("keydown", function(e){
     if (back) back.focus();
   }
   else if (e.key === "/" && !typing){ e.preventDefault();
-    var dr = $("samplesTop"); if (dr) dr.scrollIntoView({behavior:"smooth",block:"center"});
+    if (typeof expandSamples === "function") expandSamples();
+    var dr = $("samplesPanel"); if (dr) dr.scrollIntoView({behavior:"smooth",block:"center"});
     var first = document.querySelector(".sample-btn"); if (first) setTimeout(function(){ first.focus(); }, 350); }
   else if (e.key === "Escape" && document.activeElement === $("brief")){
     clearPromptOnly();
@@ -8751,7 +8847,8 @@ document.addEventListener("keydown", function(e){
            Inert applies only while it is actually visible. */
         entered = false; leaving = false;
         showIntroCritical();
-        if (!window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__)
+        if (!window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__ &&
+          !/^#(scan|verdict|ask|prompt|saved|next|top)\/?$/.test(window.location.hash || ""))
         document.body.classList.add("intro-open");
         document.body.classList.remove("app-entered");
         setAppInert(introIsVisible());
@@ -8892,9 +8989,16 @@ document.addEventListener("keydown", function(e){
       window.__BRIEFREADY_INTRO_WIRED__ = true;
       return;
     }
+    /* v84: #scan/section link (fresh load too) or reload-with-verdict
+       opens the app directly — checked here from the hash itself, not
+       only the head flag, so no flag/order race can resurrect intro. */
+    if (/^#(scan|verdict|ask|prompt|saved|next|top)\/?$/.test(window.location.hash || "") ||
+        window.__BRIEFREADY_RELOAD_VERDICT__)
+      window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__ = true;
     /* The inline failsafe may already have opened the app (slow, stale or
        missing main script, fallback Start click). Never re-lock it. */
-    if (window.__BRIEFREADY_INTRO_UNLOCKED__ ||
+    if (window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__ ||
+        window.__BRIEFREADY_INTRO_UNLOCKED__ ||
         !document.body.classList.contains("intro-open")){
       entered = true;
       ready = true;

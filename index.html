@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="briefready-build" content="20261229-teammate-v83">
-<!-- Export cache-busting: reference style.css?v=20261229-teammate-v83 and script.js?v=20261229-teammate-v83 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
+<meta name="briefready-build" content="20261229-judgefront-v85">
+<!-- Export cache-busting: reference style.css?v=20261229-judgefront-v85 and script.js?v=20261229-judgefront-v85 so a stale cached file can never pair with a newer index.html. Keep the intro failsafe script inline in the exported index, before script.js. -->
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#6e24e9">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%236e24e9%22%2F%3E%3Cpath%20d%3D%22M20%2015v34M20%2015h11a8.5%208.5%200%200%201%200%2017H20m0%200h12.5a8.5%208.5%200%200%201%200%2017H20%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2249.5%22%20cy%3D%2215%22%20r%3D%225%22%20fill%3D%22%2384cc16%22%2F%3E%3C%2Fsvg%3E">
@@ -32,10 +32,22 @@
         (performance.navigation && performance.navigation.type === 1
           ? "reload" : "");
     } catch(e){}
-    /* v83: a #scan (or other section) link opens the app directly,
-       intro or not — only a plain first load shows the cover. */
-    if (/^#(scan|verdict|ask|prompt|saved|next|top)$/.test(window.location.hash || "")){
+    /* v84: a #scan (or other section) link opens the app directly on
+       ANY load — fresh first load included, no prior session needed.
+       Also: a RELOAD with a saved last verdict goes straight to the
+       restored verdict (no intro covering it). Only a plain first
+       load with no verdict shows the cover. */
+    var sectionHash = /^#(scan|verdict|ask|prompt|saved|next|top)\/?$/.test(window.location.hash || "");
+    var reloadVerdict = false;
+    if (navType === "reload"){
+      try{
+        var lv = JSON.parse(localStorage.getItem("briefready-last-verdict-v1") || "null");
+        reloadVerdict = !!(lv && lv.prompt && !lv.cleared);
+      }catch(e){}
+    }
+    if (sectionHash || reloadVerdict){
       window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__ = true;
+      if (reloadVerdict) window.__BRIEFREADY_RELOAD_VERDICT__ = true;
       document.documentElement.classList.add("skip-intro-reload-hash");
     }
   }catch(e){}
@@ -79,7 +91,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261229-teammate-v83">
+<link rel="stylesheet" href="style.css?v=20261229-judgefront-v85">
 <noscript></noscript>
 </head>
 <body class="intro-open">
@@ -155,7 +167,7 @@
   <div class="nav-in">
     <button type="button" class="logo" id="logoBtn" aria-label="BriefReady — back to the intro screen"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="lmGradB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6e24e9"/><stop offset=".55" stop-color="#ce35ab"/><stop offset="1" stop-color="#fa516d"/></linearGradient></defs><rect class="lm-tile" width="64" height="64" rx="14" style="fill:url(#lmGradB)"/><path class="lm-b" d="M20 15v34M20 15h11a8.5 8.5 0 0 1 0 17H20m0 0h12.5a8.5 8.5 0 0 1 0 17H20"/><circle class="lm-dot" cx="49.5" cy="15" r="5"/></svg>BriefReady</button>
     <nav aria-label="Sections">
-      <a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#ask">Ask</a><a href="#prompt">Prompt</a><a href="#saved">Saved</a><a href="#next">Final round</a>
+      <a href="#scan"><b>1</b> Debrief</a><a href="#verdict"><b>2</b> Verdict</a><a href="#ask"><b>3</b> Questions</a><a href="#prompt"><b>4</b> Ready prompt</a><a href="#saved"><b>5</b> Saved</a><a href="#next"><b>6</b> Features</a>
     </nav>
     <div class="theme">
       <select id="themeSel" autocomplete="off" aria-label="Theme preference">
@@ -200,8 +212,7 @@
         <p class="hero-eyebrow">01 · Debrief</p>
         <h1 id="h-hero">Vague in. <span class="hl">Clear</span> out<span class="dot-pink">.</span></h1>
       </div>
-      <p class="lede">Follow the flow — <b class="c-pos">confirmed</b> /
-        <b class="c-warn">unclear</b> / <b class="c-err">missing</b>, then preview.</p>
+      <p class="lede judge-steps"><b>1 Paste → 2 Debrief → 3 Output here</b></p>
     </div>
 
     <div class="scanner">
@@ -244,13 +255,20 @@
           <span class="spacer"></span>
           <span id="charCount">0 characters</span>
         </div>
-        <p id="debriefHint" aria-live="polite">Paste, speak, or add voice.</p>
+        <p id="debriefHint" aria-live="polite" hidden></p>
+        <div class="samples-toggle-row">
+          <button type="button" id="samplesToggle" aria-expanded="false" aria-controls="samplesPanel">▸ Sample prompts (6) — try one</button>
+          <span class="samples-note">loads into the box only</span>
+        </div>
+        <div id="samplesPanel" hidden>
+          <ul class="sample-list" id="demoList"></ul>
+        </div>
         <div class="attach-box" id="attachDrop">
           <div class="attach-row">
             <button type="button" id="attachBtn">Attach logo / product images</button>
             <input type="file" id="productInput" accept="image/*" multiple hidden>
             <span class="attach-count" id="attachCount">0 of 3</span>
-            <span class="sub" id="attachNote">drop · set Logo/Product</span>
+            <span class="sub" id="attachNote"></span>
             <button type="button" id="attachRemove" hidden>Remove all</button>
           </div>
           <ul class="attach-thumbs" id="attachThumbs" aria-label="Attached logo and product images"></ul>
@@ -273,8 +291,8 @@
             <input type="file" id="voiceFileInput" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm" hidden>
             <button type="button" id="cleanWaBtn" disabled aria-describedby="intakeHelp">5 · Clean WhatsApp</button>
           </div>
-          <p class="intake-help" id="intakeHelp"><b>Speak</b> shows words live. <b>Record/upload</b> stays hidden and works alone (~40 MB first download).</p>
-          <p id="intakeStatus" aria-live="polite">Choose an input above.</p>
+          <p class="intake-help" id="intakeHelp" hidden></p>
+          <p id="intakeStatus" aria-live="polite"></p>
           <div class="voice-chip" id="voiceChip" hidden>
             <span class="voice-chip-name" id="voiceChipName">🎧 Voice note</span>
             <span class="voice-chip-state" id="voiceChipState" aria-live="polite"></span>
@@ -293,9 +311,16 @@
       </div>
 
       <div class="tool-side">
-        <div class="tool-block" id="samplesTop">
-          <p class="tool-label intake-label"><b>Samples</b><span class="ref-count intake-sub">loads prompt only</span></p>
-          <ul class="sample-list" id="demoList"></ul>
+        <div class="tool-block inline-out" id="inlineOut" aria-live="polite">
+          <p class="tool-label intake-label"><b>Your output</b><span class="ref-count intake-sub">verdict + preview, right here</span></p>
+          <div id="inlineVerdict"><p class="io-empty"><b>Nothing yet.</b><br>Paste a brief (or try a sample), click <b>Debrief with AI</b> — clarity, confirmed / unclear / missing and the design preview appear in this box.</p></div>
+          <div id="inlinePreview" hidden><iframe id="inlinePreviewFrame" title="AI design preview" sandbox="" tabindex="-1"></iframe></div>
+          <p id="inlineStatus">No output yet.</p>
+          <div class="io-actions">
+            <button type="button" class="primary" id="inlineSeeBtn" hidden>See preview in new tab ↗</button>
+            <a href="#verdict" id="inlineVerdictLink" hidden>Full verdict ↓</a>
+            <a href="#ask" id="inlineAskLink" hidden>Ask &amp; approve ↓</a>
+          </div>
         </div>
         <div class="tool-block" id="refsTop">
           <p class="tool-label intake-label"><b>Reference sites</b><span class="ref-count intake-sub" id="refCount">screenshots 0 of 4 · links 0 of 4</span></p>
@@ -314,9 +339,9 @@
       </div>
     </div>
     <div class="first-info">
-      <p id="aiStatus" aria-live="polite">Fresh AI + preview every Debrief.</p>
+      <p id="aiStatus" aria-live="polite">Fresh AI every Debrief (~30–60s). Output appears in “Your output” above — no hunting below.</p>
       <div class="gate" aria-live="polite">
-        <div class="gate-head"><h3>Signal check</h3><p id="gateMsg">Waiting…</p></div>
+        <div class="gate-head"><h3>Enough detail?</h3><p id="gateMsg">Waiting…</p></div>
         <div id="gateRows"></div>
     </div>
     </div>
@@ -328,7 +353,7 @@
       <div class="block-head">
         <div>
           <h2 id="h-analysis" data-num="02">The verdict</h2>
-          <p class="hint-line">Drag cards to reclassify. Tick as the client answers.</p>
+          
         </div>
         <div class="score-wrap">
           <div class="ring" role="img" aria-label="Clarity score dial">
@@ -345,7 +370,7 @@
               <div id="scoreFill"></div>
             </div>
             <span id="clarityDelta" class="clarity-delta" aria-live="polite" hidden></span>
-            <p class="score-formula">Build gate: 70/100.</p>
+            <p class="score-formula">70+ = clear enough to build. Below 70 = ask the client first. 100 only when nothing is open.</p>
           </div>
         </div>
       </div>
@@ -356,88 +381,90 @@
         <label>Style
           <select id="varSel" autocomplete="off" disabled><option value="">Auto-select</option></select>
         </label>
-        <span id="detectNote" aria-live="polite">Debrief a brief first — then you can adjust the site type and style here.</span>
+        <span id="detectNote" aria-live="polite"></span>
       </div>
       <div class="xray" id="xray" aria-labelledby="h-xray">
         <div class="xray-head">
-          <h3 id="h-xray">X-ray — every word</h3>
+          <h3 id="h-xray">Client’s exact words</h3>
           <div class="xray-legend" aria-label="X-ray legend">
             <span class="lg-v">vague</span><span class="lg-a">abusive</span>
             <span class="lg-t">typo?</span><span class="lg-c">confirmed</span>
           </div>
         </div>
-        <p id="xrayText">Client's exact words — flagged, never rewritten.</p>
-        <p id="xrayWhy" aria-live="polite">Tap a flagged word for why.</p>
+        <p id="xrayText"></p>
+        <p id="xrayWhy" aria-live="polite"></p>
       </div>
+      <details class="more-details"><summary>More detail — completeness + must-stand-out</summary>
       <div class="criteria" id="criteriaBox" aria-labelledby="h-criteria">
-        <div class="criteria-head"><h3 id="h-criteria">Is this a valid prompt?</h3><span id="criteriaSummary">Checked against the client's own words.</span></div>
+        <div class="criteria-head"><h3 id="h-criteria">Brief complete?</h3><span id="criteriaSummary"></span></div>
         <div class="criteria-grid" id="criteriaGrid"></div>
       </div>
       <div class="focusbox" id="focusBox" aria-labelledby="h-focus">
-        <div class="focus-head"><h3 id="h-focus">Focus points</h3><span>What must stand out.</span></div>
-        <div id="focusList"><p class="focus-empty">Debrief to see focus points.</p></div>
+        <div class="focus-head"><h3 id="h-focus">Must stand out</h3><span></span></div>
+        <div id="focusList"><p class="focus-empty">Debrief first.</p></div>
       </div>
+      </details>
       <div class="tick-bar">
-        <button id="tickAllBtn" type="button" disabled>Tick all ✓</button>
-        <span id="tickAllNote" aria-live="polite">Debrief a brief — then tick every verdict point at once.</span>
+        <button id="tickAllBtn" type="button" disabled>Mark all answered ✓</button>
+        <span id="tickAllNote" aria-live="polite"></span>
       </div>
       <div id="cats"></div>
-      <p class="drag-tip">⠿ drag / long-press to move · ✎ edit · clarity updates live</p>
+      
       <div class="ask" id="ask" aria-labelledby="h-ask">
         <div class="ask-head">
-          <h3 id="h-ask">Ask, answer, approve</h3>
+          <h3 id="h-ask">Questions for the client</h3>
         </div>
-        <p class="sub">Must-ask first. Answers enable <b>Rescan</b>.</p>
+        
         <div class="row" style="margin:0 0 16px">
-          <button class="primary" id="copyQuestions" type="button" disabled>Copy questions for the client</button>
+          <button class="primary" id="copyQuestions" type="button" disabled>Copy questions</button>
           <span id="qCopyNote" aria-live="polite"></span>
         </div>
         <div class="q-grid" id="questionList"></div>
         <div id="answeredList"></div>
         <div class="rescan-bar">
-          <button id="rescanBtn" type="button" disabled>Rescan verdict with answers ↻</button>
-          <span id="rescanNote" aria-live="polite">Debrief a brief first — then answering a question unlocks Rescan.</span>
+          <button id="rescanBtn" type="button" disabled>Update verdict with answers ↻</button>
+          <span id="rescanNote" aria-live="polite"></span>
         </div>
         <div class="approve-bar">
           <button id="approveBtn" type="button" disabled>Client approves ✓</button>
-          <span id="approveNote" aria-live="polite">Debrief a brief first — approval opens at clarity 70/100.</span>
+          <span id="approveNote" aria-live="polite"></span>
         </div>
+        <div class="approve-scope-grid">
         <div class="approval-link-box" aria-labelledby="h-approval-link">
-          <h4 id="h-approval-link">Shareable client approval link</h4>
-          <p class="sub">Client answers + approves via link. Return link = sign-off (checksum, not identity).</p>
+          <h4 id="h-approval-link">Client approval link</h4>
+          
           <div class="row">
-            <button type="button" class="primary" id="genApprovalBtn" disabled aria-describedby="approvalNote2">Create client approval link</button>
+            <button type="button" class="primary" id="genApprovalBtn" disabled aria-describedby="approvalNote2">Create approval link</button>
             <button type="button" id="copyApprovalBtn" aria-disabled="true" title="Copy the client approval link — if none exists yet, this creates one first">Copy link</button>
             <a id="waApprovalLink" href="#" target="_blank" rel="noopener" hidden>Send on WhatsApp ↗</a>
           </div>
-          <input type="text" id="approvalLinkOut" readonly autocomplete="off" placeholder="Empty — no approval link yet. Create one above and it appears here." aria-label="Client approval link">
-          <p id="approvalNote2" aria-live="polite">Debrief first — then create the link.</p>
-          <label class="import-label" for="importApprovalText">Client sent the return link back?</label>
+          <input type="text" id="approvalLinkOut" readonly autocomplete="off" placeholder="Approval link appears here" aria-label="Client approval link">
+          <p id="approvalNote2" aria-live="polite"></p>
+          <label class="import-label" for="importApprovalText">Client sent it back?</label>
           <div class="row">
-            <input type="text" id="importApprovalText" autocomplete="off" placeholder="Paste the client’s approved return link here (empty until you paste)" aria-label="Paste client approved return link">
-            <button type="button" id="importApprovalBtn">Import client sign-off</button>
+            <input type="text" id="importApprovalText" autocomplete="off" placeholder="Paste client’s return link" aria-label="Paste client approved return link">
+            <button type="button" id="importApprovalBtn">Import approval</button>
           </div>
           <div id="approvalRecord" aria-live="polite"></div>
         </div>
     <div class="scope-box" aria-labelledby="h-scope">
-      <h3 id="h-scope">Scope-creep guard — check a new request</h3>
-      <p class="sub">New request vs approved brief — new work flagged.</p>
+      <h3 id="h-scope">Extra-work guard</h3>
       <p id="scopeBaselineNote" aria-live="polite">No approved baseline yet.</p>
       <div class="row"><button type="button" id="scopeUseCurrentBtn" disabled aria-describedby="scopeBaselineNote">Use current approved brief as baseline</button></div>
-      <textarea id="scopeInput" autocomplete="off" placeholder="Example only — paste the client’s new request here, e.g. “Online ordering bhi add kar do…”" aria-label="New change request to check against approved brief"></textarea>
+      <textarea id="scopeInput" autocomplete="off" placeholder="Client’s new request — e.g. “Online ordering bhi add kar do…”" aria-label="New change request to check against approved brief"></textarea>
       <div class="row">
-        <button type="button" class="primary" id="scopeCheckBtn" disabled aria-describedby="scopeBaselineNote">Check against approved brief</button>
-        <span class="sub">We compare with AI first. If that fails, a simpler on-device check runs and is clearly labelled.</span>
+        <button type="button" class="primary" id="scopeCheckBtn" disabled aria-describedby="scopeBaselineNote">Check extra work</button>
+        
       </div>
       <div id="scopeResult" aria-live="polite"></div>
     </div>
+    </div>
         <div class="suggestions" id="suggestionsBox" hidden aria-labelledby="h-suggestions">
-          <h4 id="h-suggestions">Suggestions to strengthen this idea</h4>
-          <p class="sug-sub">Approved ✓ — tick ideas to add to blueprint + handoff.</p>
+          <h4 id="h-suggestions">Extra ideas (optional)</h4>
           <div id="suggestionList"></div>
           <div class="row">
             <button id="sugSelectAll" type="button">Select all</button>
-            <button id="sugAddBtn" type="button">Add ticked to blueprint &amp; handoff ✓</button>
+            <button id="sugAddBtn" type="button">Add ticked ideas ✓</button>
             <span id="sugNote" aria-live="polite"></span>
           </div>
         </div>
@@ -448,23 +475,22 @@
   <!-- 03 · PROMPT -->
     <section class="block" id="prompt" aria-labelledby="h-corrected">
       <div class="block-head">
-        <h2 id="h-corrected" data-num="03">The clean prompt</h2>
+        <h2 id="h-corrected" data-num="03">Ready-to-use prompt</h2>
       </div>
       <div class="receipt">
-        <textarea id="corrected" readonly autocomplete="off" aria-readonly="true" placeholder="Empty — debrief a brief first and the corrected prompt prints here (confirmed facts only, open questions listed separately)." aria-label="Corrected prompt"></textarea>
+        <textarea id="corrected" readonly autocomplete="off" aria-readonly="true" placeholder="Debrief first — the ready-to-use prompt appears here." aria-label="Ready-to-use prompt"></textarea>
         <div class="row">
           <button class="primary" id="copyPlain" type="button">Copy text</button>
           <button id="copyMd" type="button">Copy as Markdown</button>
-          <button id="handoffBtn" type="button" disabled title="Locked until clarity reaches 70/100 or the client approves">Download handoff pack ↓</button>
+          <button id="handoffBtn" type="button" disabled title="Locked until clarity reaches 70/100 or the client approves">Download all files ↓</button>
           <span id="copyNote" aria-live="polite"></span>
         </div>
         <p id="handoffNote" aria-live="polite">🔒 Locked until clarity 70/100 or client approval.</p>
         <div class="blueprint" aria-labelledby="h-blueprint">
-          <h3 id="h-blueprint">Design blueprint <span class="bp-file">DESIGN-BLUEPRINT.md</span></h3>
-          <p>The designer's starting file — confirmed details only.</p>
+          <h3 id="h-blueprint">Designer file</h3>
           <div class="row">
-            <button id="blueprintPreviewBtn" type="button" disabled aria-expanded="false" aria-controls="blueprintPreview">Preview blueprint</button>
-            <button id="blueprintDownloadBtn" type="button" disabled>Download DESIGN-BLUEPRINT.md ↓</button>
+            <button id="blueprintPreviewBtn" type="button" disabled aria-expanded="false" aria-controls="blueprintPreview">Preview file</button>
+            <button id="blueprintDownloadBtn" type="button" disabled>Download designer file ↓</button>
             <span id="blueprintNote" aria-live="polite">🔒 Locked until clarity 70/100 or client approval.</span>
           </div>
           <pre id="blueprintPreview" hidden tabindex="0" aria-label="Design blueprint preview"></pre>
@@ -477,7 +503,7 @@
   <section class="block client-approval" id="clientApproval" hidden aria-labelledby="h-client-approval">
     <div class="block-head"><div>
       <h2 id="h-client-approval" data-num="✓">Client approval</h2>
-      <p class="hint-line">Answer what you can, then approve.</p>
+      
     </div></div>
     <div id="clientApprovalBody"></div>
   </section>
@@ -487,7 +513,7 @@
     <div class="block-head">
       <div>
         <h2 id="h-saved" data-num="04">Saved briefs</h2>
-        <p class="hint-line">Preview + verdict, saved on this device.</p>
+        
       </div>
     </div>
     <div class="row saved-tools">
@@ -498,16 +524,14 @@
       <span id="savedToolsNote" aria-live="polite"></span>
     </div>
     <div id="savedBriefsList" aria-live="polite"></div>
-    <p class="saved-note" id="savedBriefsNote">This device only · last 10 · export/import JSON.</p>
+    <p class="saved-note" id="savedBriefsNote">This device only · last 10.</p>
   </section>
 
   <!-- 05 · WHAT'S NEXT (handoff pack shipped; 3rd feature changed) -->
   <section class="block" id="next" aria-labelledby="h-next">
     <div class="block-head">
       <div>
-        <h2 id="h-next" data-num="05">Final round — promised, now live</h2>
-        <p class="coming-soon-tag"><strong>3 promised features · live now</strong></p>
-        <p class="hint-line">Built into this page — use them above.</p>
+        <h2 id="h-next" data-num="05">3 new features <span class="live-now-pill">Live now</span></h2>
       </div>
     </div>
     <ol class="next-list">
@@ -517,7 +541,7 @@
           <span class="next-num">01</span>
         </div>
         <div class="next-copy">
-          <h3>Shareable client approval link</h3>
+          <h3>Client approval link</h3>
           <p>Client answers + approves. <b>Return link = sign-off</b> (checksum, name self-typed).</p>
           <ol class="next-flow" aria-label="How approval works">
             <li><b>1</b><span>Send link</span></li>
@@ -542,7 +566,7 @@
           <span class="next-num">02</span>
         </div>
         <div class="next-copy">
-          <h3>WhatsApp &amp; voice-note intake</h3>
+          <h3>WhatsApp &amp; voice</h3>
           <p>Chat, speak, record or upload — same debrief.</p>
           <ol class="next-flow" aria-label="Voice intake options">
             <li><b>1</b><span>Paste chat</span></li>
@@ -567,8 +591,8 @@
           <span class="next-num">03</span>
         </div>
         <div class="next-copy">
-          <h3>Scope-creep guard</h3>
-          <p>Paste a change request — <b>new scope flagged</b> vs approved brief.</p>
+          <h3>Extra-work guard</h3>
+          <p>Client asks for more later? <b>New work flagged</b> — not free. <span class="jargon">(scope-creep guard)</span></p>
           <ol class="next-flow" aria-label="How scope guard works">
             <li><b>1</b><span>Approved baseline</span></li>
             <li><b>2</b><span>Paste change</span></li>
@@ -589,7 +613,7 @@
 
   <footer>
     <span class="big">Vague in. Clear out.</span>
-    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">Debrief</a><a href="#verdict">Verdict</a><a href="#prompt">Prompt</a><a href="#saved">Saved briefs</a><a href="#next">Final round</a></nav>
+    <nav class="footer-links" aria-label="Footer"><a href="#top" id="backToTop">Back to top</a><a href="#scan">1 Debrief</a><a href="#verdict">2 Verdict</a><a href="#ask">3 Questions</a><a href="#prompt">4 Ready prompt</a><a href="#saved">5 Saved</a><a href="#next">6 Features</a></nav>
     <ul class="shortcuts">
       <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> debrief with AI</li>
       <li><kbd>/</kbd> sample requests</li>
@@ -601,13 +625,12 @@
   </footer>
 </main>
 <div class="analysing" id="analysing" role="status" aria-live="polite" aria-hidden="true" tabindex="-1" hidden inert>
-  <p class="a-eyebrow">BriefReady · AI debrief</p>
   <p class="a-title">Reading the client's <em>exact words</em>…</p>
   <p class="a-step" id="analyseStep">Sending the prompt to AI for a fresh reading…</p>
   <div class="a-dots" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
   <div class="a-track" role="progressbar" aria-label="Analysing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="analyseBar"><div class="a-fill" id="analyseFill"></div></div>
   <p class="a-pct"><span id="analysePct">0%</span><span id="analysePctSuffix"> · confirmed · unclear · missing</span></p>
-  <p class="a-note">Usually 20–60s · fresh preview each run</p>
+  <p class="a-note">Usually 20–60 seconds</p>
   <button type="button" id="analyseCancelBtn" class="analyse-cancel">Cancel debrief</button>
 </div>
 <div class="preview-popup" id="previewPopup" role="status" aria-live="polite" hidden>
@@ -652,7 +675,7 @@
 </div>
 
 <!-- Intro failsafe: KEEP INLINE in the exported index.html, before
-     script.js?v=20261229-teammate-v83. It is independent of the
+     script.js?v=20261229-judgefront-v85. It is independent of the
      main script. HARD RULE: when intro + Start button markup exists, this
      watchdog NEVER hides, removes or aria-hides the intro — it only repairs
      its critical inline styles and, as a last resort, unlocks the app's
@@ -661,7 +684,7 @@
 <script data-briefready-failsafe="keep-inline">
 (function(){
   "use strict";
-  var BUILD = "20261229-teammate-v83";
+  var BUILD = "20261229-judgefront-v85";
   window.__BRIEFREADY_BUILD__ = BUILD;
   function byId(id){ return document.getElementById(id); }
   function warn(msg, err){ /* production: silent - recovery UI carries the message */ }
@@ -678,7 +701,8 @@
       (document.body && document.body.classList.contains("client-approval-mode"));
   }
   function skipIntroReloadHash(){
-    return !!window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__;
+    return !!window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH__ ||
+      /^#(scan|verdict|ask|prompt|saved|next|top)\/?$/.test(window.location.hash || "");
   }
   window.__BRIEFREADY_SKIP_INTRO_RELOAD_HASH_FN__ = skipIntroReloadHash;
   window.__BRIEFREADY_CLIENT_MODE__ = clientApprovalMode;
@@ -930,7 +954,7 @@
   });
 })();
 </script>
-<script defer src="script.js?v=20261229-teammate-v83"></script>
-<script defer src="final-features.js?v=20261229-teammate-v83"></script>
+<script defer src="script.js?v=20261229-judgefront-v85"></script>
+<script defer src="final-features.js?v=20261229-judgefront-v85"></script>
 </body>
 </html>

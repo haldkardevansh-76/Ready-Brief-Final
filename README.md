@@ -512,3 +512,19 @@ the other sender's short lines (main sender = most text, their long
 messages stay); a `#scan` link opens the app directly with no intro;
 clarity 100 only when nothing is open (open must-ask caps 94, any
 open unclear/missing caps 97). Design/placement unchanged.
+
+## v84 — #scan fresh load + reload verdict restore (preview first)
+Build `20261229-scanreload-v84`. Two live-fail fixes only, all v83
+preserved: (1) a `#scan` (or section) link opens the app directly
+on a fresh first load too — checked from the hash itself in head,
+failsafe and main script, no prior session/flag needed; (2) reload
+auto-restores the last verdict visibly (intro does not cover it),
+prompt box empty, and that verdict's own approval is applied even
+though restore runs before final-features.js loads (queued restore);
+pre-marker saved verdicts fall back to the most recent snapshot,
+while Clear everything writes a cleared marker so nothing resurrects.
+
+
+## v85 judge-front (preview, not pushed yet)
+
+Judge-time UI: 1-2-3 steps on the first screen, sample prompts collapsed behind one button below the input, verdict + preview inline in the freed "Your output" panel (See preview in new tab), popup secondary. Clarity meaning stated at the score (70+ build, below 70 ask first, 100 only when nothing open).

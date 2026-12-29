@@ -1190,12 +1190,12 @@
   function listHtml(title, arr, kind) {
     if (!arr || !arr.length) return "";
     var icon = { confirmed: "✓", unclear: "?", missing: "!", rejected: "✕" }[kind] || "•";
-    return "<section class=\"ca-card ca-" + kind + "\">" +
-      "<h4><span class=\"ca-chip\" aria-hidden=\"true\">" + icon + "</span>" +
-      escHtml(title) + "<span class=\"ca-count\">" + arr.length + "</span></h4>" +
+    return "<details class=\"ca-mini ca-" + kind + "\">" +
+      "<summary><span class=\"ca-chip\" aria-hidden=\"true\">" + icon + "</span>" +
+      escHtml(title) + "<span class=\"ca-count\">" + arr.length + "</span></summary>" +
       "<ul>" + arr.map(function (t) {
         return "<li>" + escHtml(humanText(t)) + "</li>";
-      }).join("") + "</ul></section>";
+      }).join("") + "</ul></details>";
   }
   function renderClientApproval(payload) {
     var wrap = el("clientApproval"), body = el("clientApprovalBody");
@@ -1215,34 +1215,28 @@
       ? root.__BRIEFREADY_DEDUPE_QUESTIONS__(sortedQ)
       : sortedQ;
     body.innerHTML =
-      "<div class=\"ca-hero\">" +
-        "<p class=\"ca-eyebrow\">BriefReady · client approval</p>" +
-        "<h3>Please confirm this brief" +
+      "<div class=\"ca-hero ca-hero-small\">" +
+        "<h3>Confirm this brief" +
           (payload.clientName ? " — " + escHtml(payload.clientName) : "") +
           "</h3>" +
-        "<p class=\"ca-lede\">Read what we understood, answer the questions, " +
-        "then approve. <b>Nothing is built until you approve.</b></p>" +
+        "" +
         "<p class=\"ca-clarity\">Clarity right now <b>" +
           escHtml(payload.clarity == null ? "not scored" : payload.clarity + "/100") +
           "</b>" + (payload.clarity != null && payload.clarity >= 70
-            ? " — clear enough to build once you approve."
-            : " — your answers below raise it.") + "</p>" +
-        "<ol class=\"ca-steps\"><li>1 · Check</li><li>2 · Answer</li>" +
-        "<li>3 · Approve</li></ol>" +
+            ? " — clear enough once you approve."
+            : " — answers raise it.") + "</p>" +
+        "" +
       "</div>" +
+      "<div class=\"ca-layout\"><div class=\"ca-main\">" +
       "<section class=\"ca-card ca-message\"><h4>" +
         "<span class=\"ca-chip\" aria-hidden=\"true\">✉</span>Your message</h4>" +
         "<p class=\"ca-brief\">" + escHtml(payload.brief || "") + "</p></section>" +
-      listHtml("Confirmed — we will build exactly this", payload.confirmed, "confirmed") +
-      listHtml("Still unclear", payload.unclear, "unclear") +
-      listHtml("Still missing", payload.missing, "missing") +
-      listHtml("Not included (you said no to these)", payload.rejected, "rejected") +
+      "" +
       (questions.length
         ? "<section class=\"ca-card ca-questions\"><h4>" +
           "<span class=\"ca-chip\" aria-hidden=\"true\">?</span>Questions for you" +
           "<span class=\"ca-count\">" + questions.length + "</span></h4>" +
-          "<p class=\"ca-q-note\">Short answers are fine — a date, price, " +
-          "colour or yes/no counts.</p>" +
+          "" +
           questions.map(function (q, i) {
             var must = q.priority === "must";
             return "<div class=\"ca-q" + (must ? " must" : "") + "\">" +
@@ -1268,9 +1262,14 @@
           "starting the build.</span></label>" +
         "<button type=\"button\" class=\"ca-approve-btn\" id=\"clientApproveBtn\">" +
           "Approve ✓</button>" +
-        "<p class=\"ca-signoff-note\">You will get a return link to send " +
-        "back — that link is the sign-off that unlocks the build.</p>" +
-      "</section>" +
+        "<p class=\"ca-signoff-note\">You get a return link to send back.</p>" +
+      "</section></div>" +
+      "<aside class=\"ca-summary\"><h4>Summary</h4>" +
+      listHtml("Confirmed", payload.confirmed, "confirmed") +
+      listHtml("Unclear", payload.unclear, "unclear") +
+      listHtml("Missing", payload.missing, "missing") +
+      listHtml("Not included", payload.rejected, "rejected") +
+      "</aside></div>" +
       "<div id=\"clientApprovalResult\" aria-live=\"polite\"></div>";
     safe(function () {
       wrap.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -3049,8 +3048,21 @@ setIntake("Recording… " + t);
     setInterval(syncFinalGates, 700);
     on("scopeInput", "input", syncFinalGates);
     on("brief", "input", syncFinalGates);
+    /* v84: reload auto-restore ran before this file loaded, so its
+       approval restore was queued — apply THIS verdict's approval
+       (record + baseline bound to its verdictId) now. */
+    var pendingApproval = root.__BRIEFREADY_PENDING_APPROVAL_RESTORE__;
+    if (pendingApproval) {
+      root.__BRIEFREADY_PENDING_APPROVAL_RESTORE__ = null;
+      safe(function () {
+        restoreApprovalForVerdict(pendingApproval.verdictId,
+          pendingApproval.record, pendingApproval.baseline,
+          pendingApproval.approved);
+      });
+    }
     handleShareTarget();
     handleHash();
+    refreshApprovalScope("init-v84");
     /* bfcache restore: scripts do not re-run, so wipe voice/hidden
        transcript/approval session state here too (Saved briefs,
        approval record and baseline are device history and stay).
