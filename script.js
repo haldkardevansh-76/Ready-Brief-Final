@@ -266,7 +266,9 @@ function isQualityAnswer(raw){
 function qualityAnswerRecords(records){
   var seen = {}, out = [];
   (records || []).forEach(function(r){
-    if (!r || !isQualityAnswer(r.answer)) return;
+    if (!r || (!isQualityAnswer(r.answer) &&
+        !(typeof isAcceptedNoLogoRecord === "function" &&
+          isAcceptedNoLogoRecord(r)))) return;
     var norm = String(r.answer).trim().toLowerCase().replace(/\s+/g, " ");
     var repeatOk = SHORT_OK_ANSWERS.has(norm) || /^[\d\s,.\/\-₹$]+$/.test(norm);
     seen[norm] = (seen[norm] || 0) + 1;
@@ -1427,6 +1429,30 @@ function isMissingLogoValue(v){
     /\blogo\b[^.!?]{0,24}\b(nahi|nahin|not|yet|later|baad|pending|missing|unavailable|ready nahi)\b/.test(t) ||
     /^(no|nahi|nahin|not yet|abhi nahi|later|baad mein|baad me)\b/.test(t) && /logo|yet|abhi|baad/.test(t);
 }
+/* v91: an explicitly saved "no logo yet / logo nahi hai / later"
+   answer to the logo question IS an accepted answer — the question
+   closes and never re-asks. It is still NOT a logo value:
+   essentialValue("logo") stays empty and prompt/blueprint keep the
+   honest labelled-placeholder line. Only a logo-question record
+   counts; a bare "later" to any other question stays a non-answer. */
+function isNoLogoAnswerValue(v){
+  var t = String(v == null ? "" : v).toLowerCase().trim()
+    .replace(/[.!?]+$/, "").trim();
+  if (!t) return false;
+  if (isMissingLogoValue(t)) return true;
+  return /^(no|nahi|nahin|none|nope|not yet|abhi nahi|nahi hai|nahin hai|later|baad mein|baad me|baad|pending|logo later|logo baad mein|logo baad me)$/.test(t);
+}
+function isAcceptedNoLogoRecord(r){
+  if (!r || !isNoLogoAnswerValue(r.answer)) return false;
+  return r.key === "logo" || /\blogo\b/i.test(String(r.q || ""));
+}
+function logoAnswerAccepted(){
+  if (qualityAnswerRecords(state.answerRecords || [])
+      .some(isAcceptedNoLogoRecord)) return true;
+  return isNoLogoAnswerValue((state.answers || {}).logo);
+}
+if (typeof window !== "undefined")
+  window.__BRIEFREADY_NO_LOGO_ACCEPTED__ = isAcceptedNoLogoRecord;
 function answerRecordsText(){
   var parts = [];
   qualityAnswerRecords(state.answerRecords || []).forEach(function(r){
@@ -1556,6 +1582,7 @@ function essentialValue(key){
   return "";
 }
 function essentialKnown(key){
+  if (key === "logo" && logoAnswerAccepted()) return true;
   if (essentialValue(key)) return true;
   return state.items.confirmed.concat(state.items.unclear, state.items.missing)
     .some(function(i){ return i.key === key && i.done; });
@@ -1578,7 +1605,10 @@ function itemAnswerRecord(it){
 }
 function itemAnswered(it){
   if (!it) return false;
-  if (it.key === "logo" && !essentialValue("logo")) return false;
+  /* v91: saved "no logo yet" settles the logo item (value stays
+     empty — see essentialValue), so it counts as answered. */
+  if ((it.key === "logo" || /\blogo\b/i.test(String(it.q || ""))) &&
+      logoAnswerAccepted()) return true;
   if (it.key && essentialValue(it.key)) return true;
   var rec = itemAnswerRecord(it);
   return !!rec && qualityAnswerRecords(state.answerRecords).indexOf(rec) !== -1;
@@ -1600,7 +1630,7 @@ function clarityCapForOpen(){
   var mustTopic = /budget|deadline|launch date|\bdate\b|location|address|\bmap\b|purpose|main action|\bcta\b|call to action|logo|title|business name|site name|\bpages?\b/i;
   ["unclear","missing"].forEach(function(cat){
     (state.items[cat] || []).forEach(function(i){
-      if (i.done && itemAnswered(i)) return;
+      if (itemIsAnsweredOpen(i)) return;
       openAny = true;
       if (i.noAsk) return;
       if (i.priority === "must" ||
@@ -1610,6 +1640,8 @@ function clarityCapForOpen(){
     });
   });
   if (state.analyzed && ESSENTIALS.some(function(k){
+    /* v91: accepted "no logo yet" alone never blocks the cap. */
+    if (k === "logo" && logoAnswerAccepted()) return false;
     return !essentialValue(k);
   })) openMust = true;
   if (state.analyzed && !knownLocationValue()){
@@ -1632,7 +1664,8 @@ function computeClarity(ignoreTicks){
   var confirmedPts = 45 * Math.min(confirmedCount(), 4) / 4;
   var essentialScore = 0;
   ESSENTIALS.forEach(function(key){
-    if (essentialValue(key)) essentialScore += 1;
+    if (essentialValue(key) ||
+        (key === "logo" && logoAnswerAccepted())) essentialScore += 1;
     else if (!ignoreTicks){
       var doneItem = state.items.confirmed.concat(state.items.unclear, state.items.missing)
         .filter(function(i){ return i.key === key && i.done; })[0];
@@ -1810,10 +1843,10 @@ function itemIsAnsweredOpen(it){
   if(!it)return false;
   if(it.done&&itemAnswered(it))return true;
   var set=answeredTopics();
-  if(set[normQuestion(it.q||"")])return !(it.key==="logo"&&isMissingLogoValue(set[normQuestion(it.q||"")].answer));
+  if(set[normQuestion(it.q||"")])return true;
   var t=itemTopic(it);
   if(t&&set[t]&&/^(date|budget|logo|title|purpose|pages|audience|content|reference|site-type|style)$/.test(t))
-    return !(t==="logo"&&isMissingLogoValue(set[t].answer));
+    return true;
   return false;
 }
 function openItems(cat){ return (state.items[cat]||[]).filter(function(i){return !itemIsAnsweredOpen(i);}); }
@@ -2005,7 +2038,7 @@ function saveEditedAnswer(i){
   var trial = state.answerRecords.map(function(r, j){
     return j === i ? {key:r.key, q:r.q, answer:val} : r;
   });
-  if (!isQualityAnswer(val) ||
+  if ((!isQualityAnswer(val) && !isAcceptedNoLogoRecord(trial[i])) ||
       qualityAnswerRecords(trial).indexOf(trial[i]) === -1){
     toast(JUNK_ANSWER_MSG); inp.focus(); inp.select(); return;
   }
@@ -2034,9 +2067,8 @@ function markAnsweredItems(){
         questionsAreDuplicates(i, r);
     });
     targets.forEach(function(i){
-      /* "No logo yet" keeps the logo question open (to-confirm). */
-      if (!(i.key === "logo" && isMissingLogoValue(r.answer)))
-        i.done = true;
+      /* v91: "No logo yet" is an accepted answer — close it. */
+      i.done = true;
       if (i.key) state.answers[i.key] = r.answer;
     });
   });
@@ -2157,7 +2189,7 @@ function saveAnswer(id){
   var it = findItem(id);
   if (!it) return;
   var trialRec = {key:it.key || "", q:it.q || it.text, answer:val};
-  if (!isQualityAnswer(val) ||
+  if ((!isQualityAnswer(val) && !isAcceptedNoLogoRecord(trialRec)) ||
       qualityAnswerRecords(state.answerRecords.concat([trialRec]))
         .indexOf(trialRec) === -1){
     toast(JUNK_ANSWER_MSG);
@@ -2167,7 +2199,7 @@ function saveAnswer(id){
   recordAnswer(it.key || "", it.q || it.text, val);
   if(window.__draftPending)delete window.__draftPending[normQuestion(it.q)];
   markAnsweredItems();
-  it.done = !(it.key === "logo" && isMissingLogoValue(val));
+  it.done = true; /* v91: incl. accepted "no logo yet" */
   state.approved = false;
   /* A type/style answer that names an option becomes the manual selection. */
   if (it.key === "site-type"){
@@ -5680,6 +5712,8 @@ function handoffBlueprintMd(d){
       return f.label; }).join(" · "));
   L.push("- **Deadline:** " + (known.date || "[Date: ?]") +
          " · **Budget:** " + (known.budget || "[Budget: ?]"));
+  if (!known.logo && isNoLogoAnswerValue((d.clientAnswers || {}).logo))
+    L.push("- **Logo:** no logo yet (client answered) — use a labelled [LOGO] placeholder; do not invent a logo.");
   L.push("- **Status:** " + d.status + " · Clarity " +
     (d.clarity === null ? "not scored" : d.clarity + "/100") +
     " (gate " + d.buildGate + "/100)" +
@@ -6132,7 +6166,9 @@ function handoffBlueprintMd(d){
   mp.push("CONTENT: word the confirmed facts plainly. Missing data = visible placeholders like [PRICE: ?], [PHONE: ?], [HOURS: ?]. Never invent names, prices, offers, hours, address, testimonials or ratings.");
   mp.push("ASSETS: logo " + (logos.length ? "attached (" + logos.join(", ") + ") — use it in the header"
       : known.logo ? known.logo + " — get the file; until then a [LOGO] placeholder box"
-      : "not provided — [LOGO] placeholder box") +
+      : isNoLogoAnswerValue((d.clientAnswers || {}).logo)
+        ? "no logo yet (client answered) — labelled [LOGO] placeholder box, do not invent a logo"
+        : "not provided — [LOGO] placeholder box") +
     "; product/hero images " + (products.length ? "attached (" + products.join(", ") + ")"
       : "not provided — labelled [PRODUCT IMAGE] placeholder boxes") +
     ". No stock photos, no fake brand marks.");

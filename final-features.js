@@ -298,7 +298,13 @@
       return safe(function () { return humanizeKey(status); }, String(status || ""));
     return String(status || "");
   }
-  function qualityOk(answer) {
+  function qualityOk(answer, record) {
+    /* v91: "no logo yet / later" answering the logo question is an
+       accepted answer on the client page too — never re-asked. */
+    if (record && typeof root.__BRIEFREADY_NO_LOGO_ACCEPTED__ === "function" &&
+        safe(function () {
+          return !!root.__BRIEFREADY_NO_LOGO_ACCEPTED__(record);
+        }, false)) return true;
     if (typeof isQualityAnswer === "function")
       return safe(function () { return !!isQualityAnswer(answer); }, false);
     var t = String(answer || "").trim();
@@ -308,7 +314,8 @@
     if (typeof qualityAnswerRecords === "function")
       return safe(function () { return qualityAnswerRecords(records) || []; },
                   records || []);
-    return (records || []).filter(function (r) { return qualityOk(r && r.answer); });
+    return (records || []).filter(function (r) {
+      return qualityOk(r && r.answer, r); });
   }
   function pendingNewBriefText() {
     /* v76 fresh-debrief scoping: text in the box that differs from
@@ -1342,7 +1349,7 @@
             bad = { input: input, msg: "Must-answer question is blank: " + q.q };
           return;
         }
-        if (!qualityOk(value) && !bad)
+        if (!qualityOk(value, { key: q.key || "", q: q.q, answer: value }) && !bad)
           bad = { input: input,
                   msg: "That answer looks like placeholder text, not a real answer: " + q.q +
                        " — a date, price, colour or yes/no counts." };
@@ -1597,7 +1604,7 @@
   function applyApproval(payload, briefHash) {
     var st = (typeof state !== "undefined") ? state : null;
     var answers = (payload.answers || []).filter(function (a) {
-      return a && a.q && qualityOk(a.answer);
+      return a && a.q && qualityOk(a.answer, a);
     });
     var skipped = (payload.answers || []).length - answers.length;
     answers = qualityRecords(answers);

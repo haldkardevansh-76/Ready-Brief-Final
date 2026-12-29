@@ -754,6 +754,18 @@ function validate(brief, originalText) {
   const noLogoYet = /\b(no|not|nahi|nahin|without|bina)\b[^.!?]{0,24}\blogo\b|\blogo\b[^.!?]{0,24}\b(nahi|nahin|yet|later|baad|pending|missing)\b/i
     .test(String(originalText || ""));
   if (noLogoYet && brief.content) brief.content.logoProvided = false;
+  // v91: a client ANSWER of "no logo yet / logo nahi hai / later" to
+  // the logo question is accepted and settled — a rescan must never
+  // re-ask it (logoProvided above stays false; placeholder honesty
+  // is kept downstream). A brief merely mentioning no logo, with no
+  // client answer, still gets the must-ask.
+  const logoAnswerMatch = String(originalText || "").match(
+    /Q\d+:[^\n]*\blogo\b[^\n]*\nA\d+ \(client answer\):\s*([^\n]+)/i);
+  const logoAnsweredNoLogo = Boolean(logoAnswerMatch) &&
+    (/\b(no|not|nahi|nahin|without|bina|none)\b[^.!?]{0,24}\blogo\b|\blogo\b[^.!?]{0,24}\b(nahi|nahin|yet|later|baad|pending|missing)\b/i
+      .test(logoAnswerMatch[1]) ||
+     /^(no|nahi|nahin|none|nope|not yet|abhi nahi|nahi hai|nahin hai|later|baad mein|baad me|baad|pending)[.!?]?$/i
+      .test(logoAnswerMatch[1].trim()));
 
   // Focus points (evidence-checked, deterministic hero fallback).
   brief.focusPoints = (brief.focusPoints || []).filter((p) => {
@@ -872,7 +884,7 @@ function validate(brief, originalText) {
     if (/budget|cost|price range/.test(f)) return Boolean(brief.budget.value);
     if (/colou?r|palette|theme|style|design|visual|look|feel|aesthetic|appearance|branding|identity/.test(f))
       return brief.design.colours.length > 0 || Boolean(brief.design.style);
-    if (/logo/.test(f)) return proven.logo;
+    if (/logo/.test(f)) return proven.logo || logoAnsweredNoLogo;
     if (/audience|who/.test(f)) return proven.audience;
     if (/type|business/.test(f)) return Boolean(brief.business.type);
     return false;
@@ -895,7 +907,7 @@ function validate(brief, originalText) {
     [!brief.pages.length, "Pages", "Which pages do you need (home, about, menu/services, gallery, contact…)?"],
     [!brief.deadline.value, "Deadline", "By what exact date do you need this live?"],
     [!brief.budget.value, "Budget", "What budget range should we build within?"],
-    [!proven.logo, "Logo",
+    [!proven.logo && !logoAnsweredNoLogo, "Logo",
       "Do you have a logo file ready to share, or is there no logo yet?"],
     [!brief.business.location &&
       /cafe|coffee|restaurant|bakery|gym|fitness|salon|clinic|hotel|shop|store/i
